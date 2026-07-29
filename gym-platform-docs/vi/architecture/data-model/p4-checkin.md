@@ -3,7 +3,8 @@
 Nguồn: `modules/checkin.md`, `business-rules.md` (BR-002/003/008/009), ADR-0009 (Redis).
 
 ## Phạm vi
-`checkin_token`, `checkin_log`. Redis lo phần ephemeral (token TTL, nonce, dup-scan lock); PostgreSQL là durable guard.
+`checkin_token`, `checkin_log`. PostgreSQL giữ token TTL + nonce và là authority
+consume; Redis chỉ giữ duplicate-scan lock ngắn hạn.
 
 ## ERD
 ```mermaid
@@ -20,7 +21,7 @@ erDiagram
 | id | BIGINT | PK identity | |
 | member_id | BIGINT | FK member_profile | |
 | nonce | VARCHAR(64) | **UNIQUE** NOT NULL | one-time-use |
-| expires_at | timestamptz | NOT NULL | TTL 30–60s (cũng giữ ở Redis) |
+| expires_at | timestamptz | NOT NULL | TTL 30–60s |
 | used_at | timestamptz | NULL | |
 | status | VARCHAR(20) | NOT NULL DEFAULT 'ACTIVE', CHECK IN ('ACTIVE','USED','EXPIRED') | |
 | created_at | timestamptz | NOT NULL DEFAULT now() | |
@@ -31,7 +32,8 @@ erDiagram
   WHERE nonce=:nonce AND status='ACTIVE' AND expires_at > now();
   -- affected=1 -> hợp lệ; 0 -> QR_EXPIRED / QR_ALREADY_USED
   ```
-- Redis: lưu nonce với TTL + cờ đã-dùng để chặn nhanh nhiều gate đọc song song (lớp đầu); DB `UNIQUE(nonce)` là chốt cuối.
+- Redis không lưu nonce. Guarded atomic update ở PostgreSQL là chốt duy nhất; Redis
+  eviction/restart không được từ chối token DB còn hợp lệ.
 
 ## `checkin_log`
 | Cột | Kiểu | Ràng buộc | Ghi chú |
@@ -51,15 +53,17 @@ erDiagram
 - **Race (trial 1 lần/ngày — BR-008)**:
   `CREATE UNIQUE INDEX ux_trial_daily ON checkin_log(member_id, checkin_date) WHERE checkin_type='TRIAL' AND result='ALLOWED';`
   → lần check-in ALLOWED thứ 2 trong ngày của trial sẽ vi phạm unique ⇒ `TRIAL_DAILY_LIMIT_REACHED`.
-- **Dup-scan ngắn hạn (BR-003)**: dùng **Redis** short lock theo `(member_id, branch_id)` cửa sổ 3–5 phút (kể cả gói unlimited). Redis là cổng nhanh; không cần ghi DB cho mỗi lần chặn.
+- **Dup-scan ngắn hạn (BR-003)**: dùng **Redis** owner-token lock theo `member_id`
+  trong 3–5 phút (kể cả gói unlimited). Nhánh deny/rollback chỉ compare-delete lock
+  của chính request; ALLOWED giữ lock tới TTL.
 - Gói tháng/quý/năm: unlimited → không áp unique ngày (chỉ TRIAL bị giới hạn).
 - Index: `(member_id, checkin_date)`, `(branch_id, checkin_time)`.
 
 ## Phân tầng Redis vs PostgreSQL
 | Mối nguy | Redis (nhanh, ephemeral) | PostgreSQL (durable, chốt cuối) |
 |---|---|---|
-| QR hết hạn / đã dùng | TTL + cờ used | `UNIQUE(nonce)` + atomic update |
-| Quét trùng 3–5 phút | short lock theo member+branch | (không bắt buộc) |
+| QR hết hạn / đã dùng | — | `UNIQUE(nonce)` + guarded atomic update |
+| Quét trùng 3–5 phút | owner-token lock theo member | (không bắt buộc) |
 | Trial 1 lần/ngày | (tuỳ chọn cache) | **partial unique** `ux_trial_daily` |
 
 ## Migration dự kiến

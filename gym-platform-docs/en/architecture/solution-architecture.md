@@ -11,7 +11,8 @@ Target technical architecture of gym-platform. It stays a **Spring Boot Modular 
 - Modular Monolith first: one deployable Spring Boot app, modules under `com.gym.*`.
 - Core flows (payment, contract, booking, check-in, quota, stock) keep **strong consistency** via **PostgreSQL transactions + atomic SQL / constraints**.
 - **Authentication** is delegated to Keycloak. **Branch-scoped authorization stays inside the internal `identity` module** (role · branch scope · ownership · fine-grained permission).
-- **Redis** handles ephemeral, performance-critical concerns (QR token TTL, one-time nonce, duplicate-scan lock, rate limiting). **Durable uniqueness stays in PostgreSQL** (e.g. 1 trial/CCCD, payment txn id).
+- **Redis** handles caches, duplicate-scan locks, and rate limiting. QR token TTL
+  and one-time nonce state live in PostgreSQL and are consumed with atomic SQL.
 - **Object Storage** holds binary documents; the DB stores only the **object key/URL**.
 - Async side-effects are captured **now** via a **Transactional Outbox**; **Kafka** delivery is added **later** without breaking the seam.
 
@@ -58,7 +59,7 @@ flowchart TB
 | Keycloak | AuthN, tokens, MFA, sessions | now |
 | API Monolith | Business modules, resource server, branch-scoped authZ | now |
 | PostgreSQL | Source of truth + `outbox_event` | now |
-| Redis | Cache + short locks (QR TTL, nonce, dup-scan, rate limit) | now |
+| Redis | Cache + short duplicate-scan locks + rate limiting | now |
 | Object Storage (S3) | CCCD/student images, contract PDF, invoices, media | now |
 | Transactional Outbox | Capture domain events in the business TX | now |
 | Outbox Relay + Kafka | Publish + async backbone (notification, audit, report, CRM) | **later** |
@@ -74,7 +75,10 @@ flowchart TB
 
 ## 6. Data stores & runtime support
 - **PostgreSQL** — source of truth: business tables, constraints & indexes, ACID transactions, atomic SQL. Holds `outbox_event`.
-- **Redis** — cache & short-lived locks: **QR token TTL**, **one-time nonce**, **duplicate-scan lock**, **rate limiting**. A performance/ephemeral layer; it does **not** replace durable DB constraints. Authoritative race protection (trial-once-per-CCCD, payment idempotency, class booking uniqueness, stock/quota) stays in PostgreSQL (see `CLAUDE.md`).
+- **Redis** — cache, short-lived **duplicate-scan locks**, and **rate limiting**.
+  QR token/TTL/one-time nonce state belongs to PostgreSQL; `UPDATE ... WHERE
+  status='ACTIVE' AND expires_at > :usedAt` is the sole consumption authority.
+  A Redis miss must not reject a token that remains valid in the DB.
 - **Object Storage (S3)** — CCCD / student card images, contract PDF, invoice/receipt, equipment/product images. The DB stores only the object key/URL; sensitive objects are RBAC-controlled and reads/writes audited.
 
 ## 7. Async eventing — Outbox now, Kafka later

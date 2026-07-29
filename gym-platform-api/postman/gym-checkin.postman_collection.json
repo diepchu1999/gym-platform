@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b1e7c9a4-3d2f-4a10-9c11-checkin-e2e-001",
     "name": "GYM Platform - Check-in E2E",
-    "description": "End-to-end test cho module Check-in (P4).\n\nYÊU CẦU TRƯỚC KHI CHẠY:\n1) Hạ tầng: docker compose -f infra/docker/docker-compose.yml up -d postgres keycloak redis\n2) App chạy trên :8080 (IntelliJ: com.gym.GymPlatformApiApplication)\n3) Sau request 'Create member' PHẢI flip status member sang ACTIVE bằng SQL (chưa có API activate):\n   UPDATE member.member_profile SET status='ACTIVE' WHERE code='MB-TEST';\n   (và WHERE code='MB-TRIAL' cho nhánh trial)\n4) Ở nhánh trial: sau 'Scan trial #1 (ALLOWED)' chạy: docker exec gym-platform-redis redis-cli FLUSHALL rồi mới chạy tiếp.\n\nAuth: collection dùng Bearer {{token}}; request 'Get token' để No Auth và tự lưu token.\nToken Keycloak sống ~5 phút — hết hạn thì chạy lại 'Get token'.",
+    "description": "End-to-end test cho module Check-in (P4).\n\nYÊU CẦU TRƯỚC KHI CHẠY:\n1) Hạ tầng: docker compose -f infra/docker/docker-compose.yml up -d postgres keycloak redis\n2) App chạy trên :8080 (IntelliJ: com.gym.GymPlatformApiApplication)\n3) Chạy các folder theo thứ tự; folder trial hợp lệ submit/approve KYC trước khi kích hoạt trial.\n4) Ở nhánh trial: sau 'Scan trial #1 (ALLOWED)' chạy: docker exec gym-platform-redis redis-cli FLUSHALL rồi mới chạy tiếp.\n\nAuth: collection dùng Bearer {{token}}; request 'Get token' để No Auth và tự lưu token.\nToken Keycloak sống ~5 phút — hết hạn thì chạy lại 'Get token'.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -24,8 +24,12 @@
     { "key": "nonce", "value": "" },
     { "key": "trialMemberCode", "value": "MB-TRIAL" },
     { "key": "trialPlanCode", "value": "PP-TRIAL" },
+    { "key": "trialKycRequestCode", "value": "" },
     { "key": "trialMembershipCode", "value": "" },
-    { "key": "trialNonce", "value": "" }
+    { "key": "trialNonce", "value": "" },
+    { "key": "noKycMemberCode", "value": "MB-TRIAL-NO-KYC" },
+    { "key": "noKycMembershipCode", "value": "" },
+    { "key": "noKycNonce", "value": "" }
   ],
   "item": [
     {
@@ -197,7 +201,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"memberCode\": \"{{memberCode}}\"\n}",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -285,7 +289,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"memberCode\": \"{{memberCode}}\"\n}",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -343,7 +347,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"memberCode\": \"{{memberCode}}\"\n}",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -407,7 +411,7 @@
           }
         },
         {
-          "name": "Create trial member -> then SQL flip ACTIVE",
+          "name": "Create trial member",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
@@ -420,19 +424,18 @@
               "raw": "{{baseUrl}}/api/v1/admin/members",
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "admin", "members"]
-            },
-            "description": "Chay SQL: UPDATE member.member_profile SET status='ACTIVE' WHERE code='MB-TRIAL';"
+            }
           }
         },
         {
-          "name": "Create trial membership (saves trialMembershipCode)",
+          "name": "Submit KYC (saves trialKycRequestCode)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set('trialMembershipCode', pm.response.json().data.code);"
+                  "pm.collectionVariables.set('trialKycRequestCode', pm.response.json().data.requestCode);"
                 ]
               }
             }
@@ -442,30 +445,53 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\",\n  \"packagePlanCode\": \"{{trialPlanCode}}\",\n  \"saleBranchCode\": \"{{branchCode}}\",\n  \"effectiveFrom\": \"2026-07-29T00:00:00+07:00\"\n}",
+              "raw": "{\n  \"identityNumber\": \"079199000002\",\n  \"frontImageKey\": \"kyc/{{trialMemberCode}}/front.jpg\",\n  \"backImageKey\": \"kyc/{{trialMemberCode}}/back.jpg\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/admin/memberships",
+              "raw": "{{baseUrl}}/api/v1/admin/members/{{trialMemberCode}}/kyc-requests",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "memberships"]
+              "path": ["api", "v1", "admin", "members", "{{trialMemberCode}}", "kyc-requests"]
             }
           }
         },
         {
-          "name": "Activate trial membership",
+          "name": "Approve KYC",
           "request": {
-            "method": "PATCH",
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/kyc-requests/{{trialKycRequestCode}}/approve",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "kyc-requests", "{{trialKycRequestCode}}", "approve"]
+            }
+          }
+        },
+        {
+          "name": "Activate trial through guarded endpoint (saves trialMembershipCode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('trialMembershipCode', pm.response.json().data.membershipCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+              "raw": "{\n  \"saleBranchCode\": \"{{branchCode}}\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
-              "raw": "{{baseUrl}}/api/v1/admin/memberships/{{trialMembershipCode}}/status",
+              "raw": "{{baseUrl}}/api/v1/admin/members/{{trialMemberCode}}/trial",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "admin", "memberships", "{{trialMembershipCode}}", "status"]
+              "path": ["api", "v1", "admin", "members", "{{trialMemberCode}}", "trial"]
             }
           }
         },
@@ -487,7 +513,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\"\n}",
+              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\",\n  \"branchCode\": \"{{branchCode}}\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -525,7 +551,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "checkins", "scan"]
             },
-            "description": "SAU request nay: docker exec gym-platform-redis redis-cli FLUSHALL (xoa dup-lock + nonce) roi chay tiep de chung minh DB moi la chot."
+            "description": "SAU request nay: docker exec gym-platform-redis redis-cli FLUSHALL (chi xoa dup-lock) roi chay tiep de chung minh trial daily limit va nonce authority nam o DB."
           }
         },
         {
@@ -546,7 +572,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\"\n}",
+              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\",\n  \"branchCode\": \"{{branchCode}}\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -584,6 +610,169 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "checkins", "scan"]
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Trial bypass defense (KYC_REQUIRED)",
+      "item": [
+        {
+          "name": "Create member without KYC",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{noKycMemberCode}}\",\n  \"fullName\": \"Trial Without KYC\",\n  \"phone\": \"0900000003\",\n  \"homeBranchCode\": \"{{branchCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/members",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "members"]
+            }
+          }
+        },
+        {
+          "name": "Create TRIAL membership directly (saves noKycMembershipCode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('noKycMembershipCode', pm.response.json().data.code);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{noKycMemberCode}}\",\n  \"packagePlanCode\": \"{{trialPlanCode}}\",\n  \"saleBranchCode\": \"{{branchCode}}\",\n  \"effectiveFrom\": \"{{$isoTimestamp}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/memberships",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "memberships"]
+            }
+          }
+        },
+        {
+          "name": "Activate direct TRIAL membership",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/memberships/{{noKycMembershipCode}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "memberships", "{{noKycMembershipCode}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "Issue token without KYC (saves noKycNonce)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('noKycNonce', pm.response.json().data.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{noKycMemberCode}}\",\n  \"branchCode\": \"{{branchCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/qr-tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "qr-tokens"]
+            }
+          }
+        },
+        {
+          "name": "Scan direct TRIAL without KYC #1 -> KYC_REQUIRED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('result = DENIED', function () {",
+                  "  pm.expect(pm.response.json().data.result).to.eql('DENIED');",
+                  "});",
+                  "pm.test('deniedReason = KYC_REQUIRED', function () {",
+                  "  pm.expect(pm.response.json().data.deniedReason).to.eql('KYC_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{noKycNonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-kyc-defense\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            },
+            "description": "Defense-in-depth: direct TRIAL membership bypasses the guarded trial endpoint, but check-in must deny and persist KYC_REQUIRED."
+          }
+        },
+        {
+          "name": "Scan same nonce without KYC #2 -> KYC_REQUIRED again",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('result = DENIED', function () {",
+                  "  pm.expect(pm.response.json().data.result).to.eql('DENIED');",
+                  "});",
+                  "pm.test('deniedReason = KYC_REQUIRED', function () {",
+                  "  pm.expect(pm.response.json().data.deniedReason).to.eql('KYC_REQUIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{noKycNonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-kyc-defense\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            },
+            "description": "The same nonce remains ACTIVE because policy denial neither consumes the DB token nor acquires the duplicate-scan lock."
           }
         }
       ]

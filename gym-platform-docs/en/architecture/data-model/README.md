@@ -76,6 +76,8 @@ Database design for gym-platform, following `business/*` and `architecture/datab
 See [`../solution-architecture.md`](../solution-architecture.md) + ADR-0006…0010.
 
 - **Keycloak (ADR-0006)**: `identity_user_account` maps to `keycloak_user_id` (no password). Branch-scoped RBAC (`rbac_*`, `staff_branch_assignment`) stays in the DB.
-- **Redis (ADR-0009)**: NOT a table. Handles ephemeral state (QR token TTL, nonce, dup-scan lock, rate limit). **Every correctness-critical invariant must still have a PostgreSQL constraint/atomic update.**
+- **Redis (ADR-0009)**: NOT a table. Handles duplicate-scan locks, rate limiting,
+  and caches. QR token TTL/nonce state lives in PostgreSQL and is consumed by a
+  guarded atomic update.
 - **Object Storage (ADR-0010)**: image/document columns (`kyc_request.front_image_url`, contract PDF, invoice, media) store only the **object key/URL**, never bytes.
 - **Outbox (ADR-0007)**: `outbox_event` table written in the same business transaction; Kafka plugs in later.

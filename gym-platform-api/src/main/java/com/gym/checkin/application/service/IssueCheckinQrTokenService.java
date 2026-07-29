@@ -2,7 +2,6 @@ package com.gym.checkin.application.service;
 
 import com.gym.checkin.application.command.IssueCheckinQrTokenCommand;
 import com.gym.checkin.application.port.in.IssueCheckinQrTokenUseCase;
-import com.gym.checkin.application.port.out.CheckinTokenCachePort;
 import com.gym.checkin.application.port.out.WriteCheckinTokenPort;
 import com.gym.checkin.application.view.CheckinQrTokenView;
 import com.gym.checkin.domain.CheckinToken;
@@ -25,19 +24,16 @@ class IssueCheckinQrTokenService implements IssueCheckinQrTokenUseCase {
 
     private final MemberDirectory memberDirectory;
     private final WriteCheckinTokenPort writeCheckinTokenPort;
-    private final CheckinTokenCachePort checkinTokenCachePort;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
 
     IssueCheckinQrTokenService(
             MemberDirectory memberDirectory,
             WriteCheckinTokenPort writeCheckinTokenPort,
-            CheckinTokenCachePort checkinTokenCachePort,
             Clock clock
     ) {
         this.memberDirectory = memberDirectory;
         this.writeCheckinTokenPort = writeCheckinTokenPort;
-        this.checkinTokenCachePort = checkinTokenCachePort;
         this.clock = clock;
     }
 
@@ -52,7 +48,6 @@ class IssueCheckinQrTokenService implements IssueCheckinQrTokenUseCase {
         CheckinToken token = CheckinToken.issue(member.id(), nonce, expiresAt);
 
         writeCheckinTokenPort.save(token);
-        checkinTokenCachePort.storeActiveNonce(nonce, TOKEN_TTL);
 
         return new CheckinQrTokenView(nonce, expiresAt);
     }

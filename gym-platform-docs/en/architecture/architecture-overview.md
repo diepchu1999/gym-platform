@@ -22,7 +22,8 @@ Future supporting infrastructure may include background jobs and a managed objec
 > **Adopted supporting infrastructure** (see [`solution-architecture.md`](solution-architecture.md) + ADR-0006…0010). Still a **Modular Monolith** (one deployable):
 > - **Keycloak** — authentication / OIDC; branch-scoped authorization stays in the app `identity` module (ADR-0006).
 > - **PostgreSQL** — source of truth (transactions, atomic SQL, constraints) + `outbox_event`.
-> - **Redis** — cache + short-lived locks: QR token TTL, one-time nonce, duplicate-scan lock, rate limiting; durable uniqueness stays in PostgreSQL (ADR-0009).
+> - **Redis** — cache + short-lived duplicate-scan locks + rate limiting; QR token
+>   TTL/one-time consumption and durable uniqueness stay in PostgreSQL (ADR-0009).
 > - **Object Storage (S3-compatible)** — documents/images (CCCD, contract PDF, invoices, media); DB stores object key only (ADR-0010).
 > - **Transactional Outbox** now; **Kafka** async backbone **later** (ADR-0007).
 > - **Prometheus + Grafana** (metrics) and **Zipkin** (tracing); **Loki/ELK** logs later (ADR-0008).

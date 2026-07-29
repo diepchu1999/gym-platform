@@ -11,7 +11,8 @@ Kiến trúc kỹ thuật mục tiêu của gym-platform. Vẫn là **Spring Boo
 - Modular Monolith trước: một app Spring Boot, module dưới `com.gym.*`.
 - Luồng lõi (thanh toán, hợp đồng, booking, check-in, quota, kho) giữ **nhất quán mạnh** bằng **transaction PostgreSQL + atomic SQL / constraint**.
 - **Xác thực** giao cho Keycloak. **Phân quyền theo chi nhánh nằm trong module `identity` nội bộ** (role · phạm vi chi nhánh · quyền sở hữu · quyền hạt mịn).
-- **Redis** lo phần ephemeral, nhạy hiệu năng (QR token TTL, nonce một lần, lock chống quét trùng, rate limit). **Uniqueness bền vững vẫn ở PostgreSQL** (vd 1 trial/CCCD, payment txn id).
+- **Redis** lo cache, lock chống quét trùng và rate limit. QR token TTL + nonce
+  một lần nằm ở PostgreSQL và được consume bằng atomic SQL.
 - **Object Storage** chứa tài liệu nhị phân; DB chỉ lưu **object key/URL**.
 - Tác vụ phụ async được **ghi nhận ngay** qua **Transactional Outbox**; phần phát đi bằng **Kafka** thêm vào **sau** mà không phá vỡ điểm nối.
 
@@ -58,7 +59,7 @@ flowchart TB
 | Keycloak | Xác thực, token, MFA, phiên | now |
 | API Monolith | Module nghiệp vụ, resource server, phân quyền theo chi nhánh | now |
 | PostgreSQL | Nguồn sự thật + `outbox_event` | now |
-| Redis | Cache + lock ngắn (QR TTL, nonce, chống quét trùng, rate limit) | now |
+| Redis | Cache + lock chống quét trùng ngắn hạn + rate limit | now |
 | Object Storage (S3) | Ảnh CCCD/thẻ SV, contract PDF, hóa đơn, media | now |
 | Transactional Outbox | Ghi domain event trong cùng TX nghiệp vụ | now |
 | Outbox Relay + Kafka | Phát đi + xương sống async (notification, audit, report, CRM) | **later** |
@@ -74,7 +75,10 @@ flowchart TB
 
 ## 6. Kho dữ liệu & hỗ trợ runtime
 - **PostgreSQL** — nguồn sự thật: bảng nghiệp vụ, constraint & index, transaction ACID, atomic SQL. Chứa `outbox_event`.
-- **Redis** — cache & lock ngắn hạn: **QR token TTL**, **nonce một lần**, **lock chống quét trùng**, **rate limit**. Lớp hiệu năng/ephemeral; **không** thay thế constraint bền vững của DB. Bảo vệ race condition có thẩm quyền (trial 1 lần/CCCD, idempotency thanh toán, uniqueness đặt lớp, kho/quota) vẫn ở PostgreSQL (xem `CLAUDE.md`).
+- **Redis** — cache, **lock chống quét trùng** ngắn hạn và **rate limit**. QR
+  token/TTL/one-time nonce thuộc PostgreSQL; `UPDATE ... WHERE status='ACTIVE'
+  AND expires_at > :usedAt` là chốt consume duy nhất. Redis miss không được từ chối
+  token DB còn hợp lệ.
 - **Object Storage (S3)** — ảnh CCCD/thẻ SV, contract PDF, hóa đơn/biên nhận, ảnh thiết bị/sản phẩm. DB chỉ lưu object key/URL; object nhạy cảm kiểm soát qua RBAC và audit khi đọc/ghi.
 
 ## 7. Sự kiện bất đồng bộ — Outbox trước, Kafka sau

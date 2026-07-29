@@ -5,7 +5,8 @@
 Sources: `modules/checkin.md`, `business-rules.md` (BR-002/003/008/009), ADR-0009 (Redis).
 
 ## Scope
-`checkin_token`, `checkin_log`. Redis handles the ephemeral part (token TTL, nonce, dup-scan lock); PostgreSQL is the durable guard.
+`checkin_token`, `checkin_log`. PostgreSQL owns token TTL/nonce state and is the
+consumption authority; Redis only holds the short duplicate-scan lock.
 
 ## ERD
 ```mermaid
@@ -21,7 +22,7 @@ erDiagram
 | id | BIGINT | PK identity | |
 | member_id | BIGINT | NOT NULL — logical ref → member | |
 | nonce | VARCHAR(64) | **UNIQUE** NOT NULL | one-time-use |
-| expires_at | timestamptz | NOT NULL | TTL 30–60s (also kept in Redis) |
+| expires_at | timestamptz | NOT NULL | TTL 30–60s |
 | used_at | timestamptz | NULL | |
 | status | VARCHAR(20) | NOT NULL DEFAULT 'ACTIVE', CHECK IN ('ACTIVE','USED','EXPIRED') | |
 | created_at | timestamptz | NOT NULL DEFAULT now() | |
@@ -32,7 +33,8 @@ erDiagram
   WHERE nonce=:nonce AND status='ACTIVE' AND expires_at > now();
   -- affected=1 -> valid; 0 -> QR_EXPIRED / QR_ALREADY_USED
   ```
-- Redis: store the nonce with a TTL + used flag to quickly block multiple gates reading in parallel (first gate); the DB `UNIQUE(nonce)` is the final guard.
+- Redis does not store the nonce. The guarded PostgreSQL update is the sole
+  authority; Redis eviction/restart must not reject a token that remains valid in DB.
 
 ## `checkin_log`
 | Column | Type | Constraint | Note |
@@ -52,15 +54,17 @@ erDiagram
 - **Race (trial 1/day — BR-008)**:
   `CREATE UNIQUE INDEX ux_trial_daily ON checkin_log(member_id, checkin_date) WHERE checkin_type='TRIAL' AND result='ALLOWED';`
   → the 2nd ALLOWED trial check-in in a day violates the unique index ⇒ `TRIAL_DAILY_LIMIT_REACHED`.
-- **Short dup-scan (BR-003)**: use a **Redis** short lock per `(member_id, branch_id)` for a 3–5 minute window (even for unlimited packages). Redis is the fast gate; no DB write needed for each block.
+- **Short dup-scan (BR-003)**: use a Redis owner-token lock per `member_id` for
+  3–5 minutes (including unlimited packages). Denied/rolled-back requests
+  compare-delete only their own lock; an ALLOWED request retains it until TTL.
 - Monthly/quarterly/yearly: unlimited → no daily unique (only TRIAL is limited).
 - Indexes: `(member_id, checkin_date)`, `(branch_id, checkin_time)`.
 
 ## Redis vs PostgreSQL split
 | Risk | Redis (fast, ephemeral) | PostgreSQL (durable, final guard) |
 |---|---|---|
-| QR expired / used | TTL + used flag | `UNIQUE(nonce)` + atomic update |
-| Dup-scan 3–5 min | short lock per member+branch | (optional) |
+| QR expired / used | — | `UNIQUE(nonce)` + guarded atomic update |
+| Dup-scan 3–5 min | owner-token lock per member | (optional) |
 | Trial 1/day | (optional cache) | **partial unique** `ux_trial_daily` |
 
 ## Planned migrations
