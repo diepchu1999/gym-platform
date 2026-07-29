@@ -18,7 +18,8 @@ BR-005: Gói trial miễn phí 7 ngày.
 
 BR-006: Trial yêu cầu KYC CCCD được duyệt trước khi kích hoạt.
 
-BR-007: Một CCCD chỉ được dùng trial một lần.
+BR-007: Một CCCD chỉ được dùng trial một lần; đồng thời mỗi member chỉ được cấp
+trial một lần, kể cả khi có thể sử dụng CCCD khác.
 
 BR-008: Trial cho 1 lượt check-in gym mỗi ngày.
 

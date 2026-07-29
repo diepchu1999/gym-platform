@@ -3,6 +3,7 @@ package com.gym.membership.application.service;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.member.api.MemberDirectory;
+import com.gym.member.api.MemberLifecycle;
 import com.gym.member.api.MemberRef;
 import com.gym.membership.application.command.CreateMembershipCommand;
 import com.gym.membership.application.command.UpdateMembershipStatusCommand;
@@ -12,39 +13,52 @@ import com.gym.membership.application.port.out.ReadMembershipPort;
 import com.gym.membership.application.port.out.ReadPackagePlanPort;
 import com.gym.membership.application.port.out.WriteMembershipPort;
 import com.gym.membership.application.view.MembershipDetail;
+import com.gym.membership.api.MembershipProvisioning;
+import com.gym.membership.api.TrialMembershipRef;
 import com.gym.membership.domain.Membership;
 import com.gym.membership.domain.MembershipStatus;
 import com.gym.membership.domain.PackagePlan;
+import com.gym.membership.domain.PackageType;
 import com.gym.shared.error.DomainException;
 import com.gym.shared.validation.Validations;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 
 @Service
-class MembershipCommandService implements CreateMembershipUseCase, UpdateMembershipStatusUseCase {
+class MembershipCommandService implements
+        CreateMembershipUseCase,
+        UpdateMembershipStatusUseCase,
+        MembershipProvisioning {
     private final ReadMembershipPort readMembershipPort;
     private final WriteMembershipPort writeMembershipPort;
     private final ReadPackagePlanPort readPackagePlanPort;
     private final MemberDirectory memberDirectory;
+    private final MemberLifecycle memberLifecycle;
     private final BranchDirectory branchDirectory;
     private final MembershipDetailAssembler assembler;
+    private final String trialPackagePlanCode;
 
     MembershipCommandService(
             ReadMembershipPort readMembershipPort,
             WriteMembershipPort writeMembershipPort,
             ReadPackagePlanPort readPackagePlanPort,
             MemberDirectory memberDirectory,
+            MemberLifecycle memberLifecycle,
             BranchDirectory branchDirectory,
-            MembershipDetailAssembler assembler
+            MembershipDetailAssembler assembler,
+            @Value("${membership.trial.package-plan-code}") String trialPackagePlanCode
     ) {
         this.readMembershipPort = readMembershipPort;
         this.writeMembershipPort = writeMembershipPort;
         this.readPackagePlanPort = readPackagePlanPort;
         this.memberDirectory = memberDirectory;
+        this.memberLifecycle = memberLifecycle;
         this.branchDirectory = branchDirectory;
         this.assembler = assembler;
+        this.trialPackagePlanCode = trialPackagePlanCode;
     }
 
     @Override
@@ -111,7 +125,52 @@ class MembershipCommandService implements CreateMembershipUseCase, UpdateMembers
         if (updated == 0) {
             throw DomainException.conflict("Membership status changed concurrently, please retry: " + normalizedCode);
         }
+        if (target == MembershipStatus.ACTIVE) {
+            memberLifecycle.markActiveOnMembershipActivation(membership.memberId());
+        }
         return assembler.toDetail(reload(normalizedCode));
+    }
+
+    @Override
+    @Transactional
+    public TrialMembershipRef createTrial(
+            long memberId,
+            String saleBranchCode,
+            OffsetDateTime effectiveFrom,
+            OffsetDateTime effectiveTo
+    ) {
+        MemberRef member = memberDirectory.findRefById(memberId)
+                .orElseThrow(() -> DomainException.notFound("Member not found: " + memberId));
+        BranchRef branch = branchDirectory.findRefByCode(saleBranchCode)
+                .orElseThrow(() -> DomainException.validation(
+                        "saleBranchCode not found: " + saleBranchCode
+                ));
+        PackagePlan packagePlan = readPackagePlanPort.findByCode(trialPackagePlanCode)
+                .orElseThrow(() -> DomainException.validation(
+                        "Configured trial package plan not found: " + trialPackagePlanCode
+                ));
+        validateTrialPackagePlan(packagePlan, effectiveFrom, effectiveTo);
+
+        String membershipCode = MembershipCodeGenerator.next();
+        writeMembershipPort.insert(new WriteMembershipPort.NewMembership(
+                membershipCode,
+                member.id(),
+                packagePlan.id(),
+                null,
+                branch.id(),
+                MembershipStatus.ACTIVE,
+                effectiveFrom,
+                effectiveTo
+        ));
+        memberLifecycle.markActiveOnMembershipActivation(member.id());
+
+        return new TrialMembershipRef(
+                membershipCode,
+                packagePlan.code(),
+                branch.code(),
+                effectiveFrom,
+                effectiveTo
+        );
     }
 
     private Membership reload(String code) {
@@ -124,5 +183,42 @@ class MembershipCommandService implements CreateMembershipUseCase, UpdateMembers
             return null;
         }
         return effectiveFrom.plusDays(durationDays);
+    }
+
+    private static void validateTrialPackagePlan(
+            PackagePlan packagePlan,
+            OffsetDateTime effectiveFrom,
+            OffsetDateTime effectiveTo
+    ) {
+        if (!packagePlan.active()) {
+            throw DomainException.validation(
+                    "Configured trial package plan is inactive: " + packagePlan.code()
+            );
+        }
+        if (packagePlan.packageType() != PackageType.TRIAL) {
+            throw DomainException.validation(
+                    "Configured trial package plan must have type TRIAL: " + packagePlan.code()
+            );
+        }
+        if (packagePlan.price().signum() != 0) {
+            throw DomainException.validation(
+                    "Configured trial package plan must be free: " + packagePlan.code()
+            );
+        }
+        if (!Integer.valueOf(7).equals(packagePlan.durationDays())) {
+            throw DomainException.validation(
+                    "Configured trial package plan must have durationDays=7: " + packagePlan.code()
+            );
+        }
+        if (!Integer.valueOf(1).equals(packagePlan.dailyCheckinLimit())) {
+            throw DomainException.validation(
+                    "Configured trial package plan must have dailyCheckinLimit=1: "
+                            + packagePlan.code()
+            );
+        }
+        OffsetDateTime expectedEffectiveTo = effectiveFrom.plusDays(packagePlan.durationDays());
+        if (!expectedEffectiveTo.isEqual(effectiveTo)) {
+            throw DomainException.validation("Trial membership effective period must be exactly 7 days");
+        }
     }
 }

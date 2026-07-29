@@ -102,6 +102,8 @@ Giải thích:
 - `working-directory: gym-platform-api` vì Maven project nằm trong thư mục con.
 - `./mvnw -q -B verify` chạy build/test theo Maven lifecycle.
 - `KEYCLOAK_ISSUER_URI` và `KEYCLOAK_JWK_SET_URI` được set bằng env để app boot được trong test.
+- `KYC_IDENTITY_PEPPER` bắt buộc phải được cung cấp trong `ci.yml`. CI dùng giá
+  trị test-only; không dùng giá trị đó cho UAT/production.
 
 Khi setup project mới:
 - Sửa `working-directory` nếu module API nằm nơi khác.
@@ -264,12 +266,18 @@ Keycloak:
 KEYCLOAK_ISSUER_URI=https://replace-with-keycloak-public-host/realms/gym-platform
 KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/gym-platform/protocol/openid-connect/certs
 KC_HOSTNAME=https://replace-with-keycloak-public-host
+KYC_IDENTITY_PEPPER=<permanent-random-secret>
+TRIAL_PACKAGE_PLAN_CODE=PP-TRIAL
 ```
 
 Giải thích quan trọng:
 - `KEYCLOAK_ISSUER_URI` phải khớp claim `iss` trong token.
 - `KC_HOSTNAME` là public URL của Keycloak, không bao gồm `/realms/...`.
 - `KEYCLOAK_JWK_SET_URI` có thể dùng internal Docker DNS để app lấy public key nhanh và ổn định.
+- `KYC_IDENTITY_PEPPER` là secret bắt buộc và cố định vĩnh viễn. Thiếu biến thì
+  app fail-fast; đổi biến sau khi có dữ liệu làm vỡ khả năng phát hiện CCCD trùng.
+- `TRIAL_PACKAGE_PLAN_CODE` là business code của plan trial đang active. Plan phải
+  có type `TRIAL`, giá 0, thời hạn 7 ngày và giới hạn 1 check-in/ngày.
 
 Khi setup project mới:
 - Copy `.env.uat.example` thành `.env.uat`.
@@ -295,6 +303,8 @@ POSTGRES_PASSWORD=<real-password>
 KEYCLOAK_ADMIN_PASSWORD=<real-password>
 KEYCLOAK_ISSUER_URI=<public-keycloak-url>/realms/gym-platform
 KC_HOSTNAME=<public-keycloak-url>
+KYC_IDENTITY_PEPPER=<permanent-random-secret>
+TRIAL_PACKAGE_PLAN_CODE=PP-TRIAL
 ```
 
 Kiểm tra không bị commit:
@@ -338,6 +348,9 @@ app
 - Image: `ghcr.io/${GHCR_OWNER}/gym-platform-api:${APP_TAG}`.
 - Kết nối DB qua Docker DNS `postgres:5432`.
 - Kết nối JWK qua Docker DNS `keycloak:8080`.
+- Bắt buộc nhận `KYC_IDENTITY_PEPPER` từ `.env.uat`; Compose dừng khi render
+  config nếu biến này bị thiếu.
+- Nhận `TRIAL_PACKAGE_PLAN_CODE` từ `.env.uat`; nếu bỏ trống Compose dùng `PP-TRIAL`.
 - Healthcheck `/actuator/health`.
 - Giới hạn RAM bằng `mem_limit`.
 

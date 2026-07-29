@@ -38,7 +38,11 @@ class BranchAuthorizationApplicationService implements BranchAuthorizationServic
 
     @Override
     @Transactional(readOnly = true)
-    public void requireBranchPermission(String keycloakUserId, String branchCode, SecurityPermission permission) {
+    public StaffPrincipalRef requireBranchPermission(
+            String keycloakUserId,
+            String branchCode,
+            SecurityPermission permission
+    ) {
         StaffPrincipalRef staff = resolveStaffPrincipal(keycloakUserId);
         BranchRef branch = branchDirectory.findRefByCode(requireText(branchCode, "branchCode"))
                 .orElseThrow(() -> DomainException.validation("branchCode not found: " + branchCode));
@@ -56,11 +60,12 @@ class BranchAuthorizationApplicationService implements BranchAuthorizationServic
                     "Missing permission " + permission.code() + " for branch " + branch.code()
             );
         }
+        return staff;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public void requireGlobalPermission(String keycloakUserId, SecurityPermission permission) {
+    public StaffPrincipalRef requireGlobalPermission(String keycloakUserId, SecurityPermission permission) {
         StaffPrincipalRef staff = resolveStaffPrincipal(keycloakUserId);
 
         boolean allowed = staffAuthorizationDirectory.listActiveAssignments(staff.id()).stream()
@@ -73,9 +78,12 @@ class BranchAuthorizationApplicationService implements BranchAuthorizationServic
         if (!allowed) {
             throw DomainException.forbidden("Missing global permission " + permission.code());
         }
+        return staff;
     }
 
-    private StaffPrincipalRef resolveStaffPrincipal(String keycloakUserId) {
+    @Override
+    @Transactional(readOnly = true)
+    public StaffPrincipalRef resolveStaffPrincipal(String keycloakUserId) {
         UUID parsedKeycloakUserId = parseKeycloakUserId(keycloakUserId);
         UserAccountRef account = userAccountDirectory.findByKeycloakUserId(parsedKeycloakUserId)
                 .orElseThrow(() -> DomainException.forbidden("User account is not provisioned"));

@@ -75,7 +75,9 @@ Quyền hạt mịn. Seed dần theo từng module (P1 seed quyền cơ bản).
 | created_at / updated_at | timestamptz | NOT NULL DEFAULT now() | trigger |
 
 > `RATING_VIEW_AUTHOR` hiện thực hóa rule: **PT không xem được tác giả rating, Manager thì có** (staff-rbac.md).
-> `MEMBER_VIEW_FULL_CCCD` hiện thực hóa rule: **CCCD không lộ đầy đủ cho role không có quyền** (member-kyc.md).
+> `MEMBER_VIEW_FULL_CCCD` còn tồn tại trong catalog lịch sử nhưng chưa được expose
+> qua `SecurityPermission`: hệ thống hiện không lưu CCCD đầy đủ nên không có dữ liệu
+> full để gate. Response KYC chỉ trả CCCD masked (YAGNI).
 
 ### `rbac_role_permission`
 Bảng nối role ↔ permission (N-N).

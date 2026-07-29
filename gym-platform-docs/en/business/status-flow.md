@@ -30,10 +30,18 @@ APPROVED -> EXPIRED
 ## Trial Status
 
 ```text
-KYC_PENDING -> ACTIVE -> EXPIRED
+CREATE_AFTER_KYC_APPROVED -> ACTIVE -> EXPIRED
 ACTIVE -> CONVERTED
-KYC_PENDING -> CANCELLED
 ```
+
+The current flow creates `trial_usage` only after KYC is `APPROVED`, so the record
+is inserted directly as `ACTIVE`; it does not persist a transient `KYC_PENDING`
+state and immediately transition it in the same request. `KYC_PENDING` and
+`CANCELLED` remain in the database catalog for a future pre-KYC reservation flow,
+if that flow is explicitly approved and implemented.
+
+TODO: a lifecycle job must move `trial_usage` and its trial membership to `EXPIRED`
+after `trial_ended_at`; scheduling is outside the current Member KYC + Trial epic.
 
 ## Membership Status
 

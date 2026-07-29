@@ -40,7 +40,8 @@ final class BranchRowMappers {
     static final RowMapper<BranchRef> BRANCH_REF = (rs, rowNum) -> new BranchRef(
             Rows.longValue(rs, "id"),
             Rows.string(rs, "code"),
-            Rows.string(rs, "name")
+            Rows.string(rs, "name"),
+            Rows.bool(rs, "active")
     );
 
     private BranchRowMappers() {

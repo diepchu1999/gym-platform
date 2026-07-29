@@ -1,7 +1,15 @@
 package com.gym.security.api;
 
-public interface BranchAuthorizationService {
-    void requireBranchPermission(String keycloakUserId, String branchCode, SecurityPermission permission);
+import com.gym.staff.api.StaffPrincipalRef;
 
-    void requireGlobalPermission(String keycloakUserId, SecurityPermission permission);
+public interface BranchAuthorizationService {
+    StaffPrincipalRef requireBranchPermission(
+            String keycloakUserId,
+            String branchCode,
+            SecurityPermission permission
+    );
+
+    StaffPrincipalRef requireGlobalPermission(String keycloakUserId, SecurityPermission permission);
+
+    StaffPrincipalRef resolveStaffPrincipal(String keycloakUserId);
 }

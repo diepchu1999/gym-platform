@@ -1,6 +1,7 @@
 package com.gym.membership.api;
 
 import com.gym.membership.domain.MembershipStatus;
+import com.gym.membership.domain.PackageType;
 
 import java.time.OffsetDateTime;
 
@@ -9,6 +10,8 @@ public record MembershipRef(
         String code,
         long packagePlanId,
         MembershipStatus status,
-        OffsetDateTime effectiveTo
+        OffsetDateTime effectiveTo,
+        PackageType packageType,
+        Integer dailyCheckinLimit
 ) {
 }

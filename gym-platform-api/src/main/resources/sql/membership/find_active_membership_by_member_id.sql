@@ -1,13 +1,16 @@
 SELECT
-    id,
-    code,
-    package_plan_id,
-    status,
-    effective_to
-FROM membership.membership
-WHERE member_id = :memberId
-  AND status = 'ACTIVE'
-  AND (effective_from IS NULL OR effective_from <= now())
-  AND (effective_to IS NULL OR effective_to >= now())
-ORDER BY effective_to DESC NULLS FIRST, id DESC
+    m.id,
+    m.code,
+    m.package_plan_id,
+    m.status,
+    m.effective_to,
+    pp.package_type,
+    pp.daily_checkin_limit
+FROM membership.membership m
+         JOIN membership.package_plan pp ON pp.id = m.package_plan_id
+WHERE m.member_id = :memberId
+  AND m.status = 'ACTIVE'
+  AND (m.effective_from IS NULL OR m.effective_from <= now())
+  AND (m.effective_to IS NULL OR m.effective_to >= now())
+ORDER BY m.effective_to DESC NULLS FIRST, m.id DESC
 LIMIT 1

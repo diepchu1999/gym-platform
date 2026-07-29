@@ -2,6 +2,12 @@ spring:
   application:
     name: gym-platform-api
 
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: ${REDIS_TIMEOUT:2s}
+
   security:
     oauth2:
       resourceserver:
@@ -25,6 +31,13 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+kyc:
+  identity-pepper: ${KYC_IDENTITY_PEPPER:}
+
+membership:
+  trial:
+    package-plan-code: ${TRIAL_PACKAGE_PLAN_CODE:PP-TRIAL}
 
 # Observability: Actuator + Prometheus + tracing (Zipkin)
 management:

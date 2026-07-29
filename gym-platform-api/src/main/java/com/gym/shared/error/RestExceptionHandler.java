@@ -1,6 +1,7 @@
 package com.gym.shared.error;
 
 import com.gym.shared.api.ApiResponse;
+import com.gym.shared.persistence.SqlErrors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -8,7 +9,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import java.sql.SQLException;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -43,18 +43,9 @@ public class RestExceptionHandler {
                 .body(ApiResponse.error(code.code(), message));
     }
 
-    private static boolean isUniqueViolation(Throwable ex) {
-        for (Throwable t = ex; t != null; t = t.getCause()) {
-            if (t instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataConflict(DataIntegrityViolationException ex) {
-        if (isUniqueViolation(ex)) {
+        if (SqlErrors.isUniqueViolation(ex)) {
             return respond(ErrorCode.CONFLICT, "Resource already exists or violates a unique constraint");
         }
         return respond(ErrorCode.CONFLICT, "Data integrity violation");

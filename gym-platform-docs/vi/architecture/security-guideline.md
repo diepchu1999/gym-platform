@@ -33,6 +33,10 @@ Quy tắc:
 - Dùng signed URL cho truy cập tạm thời nếu cần.
 - Che CCCD trong hầu hết response UI.
 - Audit mọi hành động duyệt/từ chối KYC.
+- Không lưu CCCD đầy đủ. Dùng HMAC-SHA256 với `KYC_IDENTITY_PEPPER` cố định để
+  phát hiện trùng; pepper là secret vĩnh viễn, không commit/log/rotate tùy tiện.
+- Nếu pepper bị lộ, CCCD 12 chữ số vẫn có thể bị brute-force, vì vậy phải quản lý
+  pepper như credential production.
 
 ## Bảo mật QR
 - QR token nên hết hạn trong 30–60 giây.

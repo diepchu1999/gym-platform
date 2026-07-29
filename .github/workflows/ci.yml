@@ -45,6 +45,8 @@ jobs:
       DB_PASSWORD: gym_dev_password
       KEYCLOAK_ISSUER_URI: http://localhost:8085/realms/gym-platform
       KEYCLOAK_JWK_SET_URI: http://localhost:8085/realms/gym-platform/protocol/openid-connect/certs
+      # Test-only value. UAT/production must provide a separate permanent secret.
+      KYC_IDENTITY_PEPPER: ci-context-test-only-secret
       TRACING_SAMPLE: "0.0"
 
     steps:
