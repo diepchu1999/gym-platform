@@ -24,7 +24,8 @@ Hạ tầng hỗ trợ tương lai có thể gồm background jobs và object-st
 > **Hạ tầng hỗ trợ đã duyệt** (xem [`solution-architecture.md`](solution-architecture.md) + ADR-0006…0010). Vẫn là **Modular Monolith** (một đơn vị triển khai):
 > - **Keycloak** — xác thực / OIDC identity provider (app lo phân quyền theo chi nhánh).
 > - **PostgreSQL** — nguồn sự thật (transaction, atomic SQL, constraint) + `outbox_event`.
-> - **Redis** — cache + lock ngắn hạn: QR token TTL, nonce một lần, lock chống quét trùng, rate limit; uniqueness bền vững vẫn ở PostgreSQL (ADR-0009).
+> - **Redis** — cache + lock chống quét trùng ngắn hạn + rate limit; QR token
+>   TTL/one-time consume và uniqueness bền vững ở PostgreSQL (ADR-0009).
 > - **Object Storage (S3)** — tài liệu/ảnh (CCCD, contract PDF, hóa đơn, media); DB chỉ lưu object key (ADR-0010).
 > - **Transactional Outbox** dùng ngay; **Kafka** async backbone **sau** (ADR-0007).
 > - **Prometheus + Grafana** (metrics) và **Zipkin** (tracing); **Loki/ELK** log sau (ADR-0008).

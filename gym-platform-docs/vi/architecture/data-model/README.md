@@ -93,6 +93,7 @@ Chưa tạo bảng nghiệp vụ ở `V001`.
 Tham chiếu [`../solution-architecture.md`](../solution-architecture.md) + ADR-0006…0010.
 
 - **Keycloak (ADR-0006)**: `identity_user_account` là bảng ánh xạ tới `keycloak_user_id` (không lưu mật khẩu). RBAC theo chi nhánh (`rbac_*`, `staff_branch_assignment`) vẫn ở DB.
-- **Redis (ADR-0009)**: KHÔNG phải bảng. Lo state ephemeral (QR token TTL, nonce, lock chống quét trùng, rate limit). **Mọi invariant đúng-đắn vẫn phải có constraint/atomic update trong PostgreSQL** (vd trial 1/CCCD, payment txn, class booking uniqueness).
+- **Redis (ADR-0009)**: KHÔNG phải bảng. Lo lock chống quét trùng, rate limit và
+  cache. QR token TTL/nonce nằm trong PostgreSQL và consume bằng guarded atomic update.
 - **Object Storage (ADR-0010)**: cột ảnh/tài liệu (`kyc_request.front_image_key`, contract PDF, invoice, media) chỉ lưu **object key**, không lưu bytes hoặc public URL.
 - **Outbox (ADR-0007)**: bảng `outbox_event` (thiết kế ở một phase riêng — "messaging") được ghi trong cùng transaction nghiệp vụ; Kafka nối vào sau.

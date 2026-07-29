@@ -95,7 +95,8 @@ Backend:
 
 Supporting infrastructure (approved — still Modular Monolith, one deployable):
 - Keycloak for authentication / OIDC; branch-scoped authorization stays in the app `identity` module (ADR-0006).
-- Redis for cache + short-lived locks (QR token TTL, one-time nonce, duplicate-scan lock, rate limiting); durable uniqueness stays in PostgreSQL (ADR-0009).
+- Redis for cache + short-lived duplicate-scan locks and rate limiting; QR token
+  TTL/one-time consume and durable uniqueness stay in PostgreSQL (ADR-0009).
 - S3-compatible Object Storage for documents/images (CCCD, contract PDF, invoices, media); DB stores object key only (ADR-0010).
 - Transactional Outbox now; Kafka as async backbone later (ADR-0007).
 - Observability: Prometheus + Grafana (metrics) and Zipkin (tracing) via Micrometer; Loki/ELK for logs later (ADR-0008).

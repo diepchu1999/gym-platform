@@ -20,6 +20,7 @@ Allow members to enter gym branches using temporary QR code.
 - Prevent duplicate scan within 3-5 minutes.
 - All main packages are valid across all branches.
 - Trial has no time-window restriction.
+- Trial check-in requires CCCD KYC to remain `APPROVED` (BR-006).
 
 ## Main Flow
 
@@ -81,6 +82,7 @@ Use transaction and unique/atomic update on token usage.
 - Paid member check-in success.
 - Trial member first check-in success.
 - Trial second check-in same day denied.
+- A directly-created TRIAL membership without approved KYC is denied with `KYC_REQUIRED`.
 - Expired QR denied.
 - Used QR denied.
 - Duplicate scan denied.
@@ -89,6 +91,13 @@ Use transaction and unique/atomic update on token usage.
 
 > Implementation detail only — does NOT change the business rules above. See ADR-0009 (Redis) + `architecture/solution-architecture.md`.
 
-- **Redis (ephemeral / fast gate)**: QR token TTL (30–60s), one-time nonce, duplicate-scan short lock (3–5 min window), and rate limiting.
-- **PostgreSQL (durable / source of truth)**: final QR nonce consumption (unique constraint), trial daily-check-in limit, and check-in log. Authoritative race protection lives here, not in Redis.
-- Pattern: Redis is the fast first check; the DB unique/atomic update is the authoritative guard. Both must agree before access is granted.
+- **Redis (ephemeral)**: owner-token duplicate-scan lock (3–5 minute window),
+  rate limiting, and caches; it does not store the nonce.
+- **PostgreSQL (source of truth)**: QR token TTL + guarded atomic nonce consumption,
+  trial daily limit, and check-in logs.
+- Policy runs before lock/consume. Policy denial is logged but does not burn the
+  token or lock the member; only ALLOWED retains the duplicate lock until TTL.
+- An unknown nonce emits an application warning (it cannot create a
+  `checkin_log` row because the required `member_id` is unknown).
+- `POST /checkins/qr-tokens` requires `branchCode` and branch-scoped
+  `CHECKIN_SUPPORT`.

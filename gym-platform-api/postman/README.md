@@ -20,24 +20,37 @@ Bộ test tay end-to-end cho module Check-in (P4): phát QR token → scan → c
 3. Chạy app trên `:8080` (IntelliJ: `com.gym.GymPlatformApiApplication`, hoặc `./mvnw spring-boot:run`). Đợi Flyway apply xong.
 4. Import file `.json` vào Postman. Biến nằm ở tab **Variables** của collection (không cần Environment riêng).
 
+Mọi request `POST /api/v1/checkins/qr-tokens` gửi cả `memberCode` và `branchCode`;
+token đăng nhập phải có `CHECKIN_SUPPORT` tại chi nhánh đó.
+
 ## Thứ tự chạy
 1. **0 - Auth → Get token** (tự lưu `{{token}}`; token Keycloak sống ~5 phút, hết hạn thì chạy lại).
-2. **1 - Seed (paid path)** — sau `Create member` phải flip status member sang `ACTIVE` (chưa có API activate):
-   ```sql
-   UPDATE member.member_profile SET status='ACTIVE' WHERE code='MB-TEST';
-   ```
+2. **1 - Seed (paid path)** — tạo branch, member, paid plan và activate membership;
+   membership activation tự nâng member hợp lệ lên `ACTIVE`.
 3. **2 - Check-in (paid)** — `Scan` phải `ALLOWED`; kế đó `QR_ALREADY_USED`, `DUPLICATE_SCAN`. Cặp `QR_EXPIRED` cần **đợi >60s** giữa issue và scan (token TTL 60s).
-4. **3 - Trial (DB authoritative)** — flip `MB-TRIAL` sang `ACTIVE`; sau `Scan trial #1 (ALLOWED)` xoá Redis rồi mới chạy 2 request cuối:
+4. **3 - Trial (DB authoritative)** — submit/approve KYC rồi kích hoạt qua endpoint
+   `/api/v1/admin/members/{memberCode}/trial`. Sau `Scan trial #1 (ALLOWED)` xoá
+   Redis rồi mới chạy 2 request cuối:
    ```bash
    docker exec gym-platform-redis redis-cli FLUSHALL
    ```
    → `Scan trial #2` vẫn ra `TRIAL_DAILY_LIMIT_REACHED` ⇒ chốt nằm ở DB (`ux_trial_daily`), không phải Redis.
+5. **4 - Trial bypass defense (KYC_REQUIRED)** — tạo member chưa KYC, cố tình tạo và
+   activate membership `TRIAL` trực tiếp qua `/api/v1/admin/memberships`, sau đó
+   issue QR rồi scan **hai lần cùng nonce**. Cả hai lần phải là `DENIED` với
+   `deniedReason=KYC_REQUIRED`, chứng minh policy deny không consume token và không
+   giữ duplicate lock.
 
 ## Ghi chú
 - Mỗi request có **Tests script** assert kết quả — xem tab **Test Results**.
-- Chạy được **Collection Runner** cho một lượt, trừ các bước cần thao tác tay: SQL flip, `FLUSHALL`, đợi 60s.
+- Chạy được **Collection Runner** cho một lượt, trừ các bước cần thao tác tay:
+  `FLUSHALL` và đợi 60s.
+- Redis chỉ giữ duplicate-scan lock; PostgreSQL là authority duy nhất cho TTL và
+  one-time nonce consume.
 - Xem log để đối chiếu:
   ```sql
   SELECT member_id, branch_id, checkin_type, result, denied_reason, checkin_date
   FROM checkin.checkin_log ORDER BY id DESC LIMIT 20;
   ```
+  Kịch bản bypass phải có dòng `result='DENIED'` và
+  `denied_reason='KYC_REQUIRED'`.

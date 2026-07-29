@@ -36,9 +36,21 @@ class CheckinQrTokenController {
     }
 
     @PostMapping("/qr-tokens")
-    ApiResponse<CheckinQrTokenResponse> issue(@RequestBody IssueCheckinQrTokenRequest request) {
+    ApiResponse<CheckinQrTokenResponse> issue(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestBody IssueCheckinQrTokenRequest request
+    ) {
+        IssueCheckinQrTokenCommand command = IssueCheckinQrTokenCommand.from(
+                request.memberCode(),
+                request.branchCode()
+        );
+        authorizationService.requireBranchPermission(
+                jwt.getSubject(),
+                command.branchCode(),
+                SecurityPermission.CHECKIN_SUPPORT
+        );
         CheckinQrTokenResponse response = CheckinQrTokenResponse.fromDomain(
-                issueCheckinQrTokenUseCase.handle(IssueCheckinQrTokenCommand.from(request.memberCode()))
+                issueCheckinQrTokenUseCase.handle(command)
         );
         return ApiResponse.success("CHECKIN_QR_TOKEN_CREATED", "Check-in QR token created", response);
     }

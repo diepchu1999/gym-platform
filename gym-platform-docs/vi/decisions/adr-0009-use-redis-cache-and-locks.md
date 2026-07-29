@@ -6,16 +6,27 @@
 Proposed (Đề xuất)
 
 ## Bối cảnh
-Check-in QR cần token một lần, sống ngắn (TTL 30–60s), chặn quét trùng trong vài phút, và hệ thống cần rate limit + cache dữ liệu đọc-nhiều nóng. Làm tất cả thuần bằng PostgreSQL gây nhiều ghi và độ trễ cho trạng thái vốn ephemeral.
+Check-in QR cần token một lần, sống ngắn (TTL 30–60s), chặn quét trùng trong vài
+phút, và hệ thống cần rate limit + cache dữ liệu đọc-nhiều nóng. Nonce từng được
+lưu/xóa ở Redis trước PostgreSQL, nhưng Redis miss do eviction/restart có thể từ
+chối nhầm token DB còn hợp lệ; thao tác xóa cũng không rollback cùng transaction DB.
 
 ## Quyết định
-Dùng **Redis** cho phần **ephemeral, nhạy hiệu năng**: **QR token TTL**, **nonce một lần**, **lock chống quét trùng**, và **rate limit**, kèm cache tùy chọn. **Redis KHÔNG thay thế constraint bền vững của DB.** Bảo vệ race condition có thẩm quyền — 1 trial/CCCD, idempotency thanh toán, uniqueness đặt lớp, kho/quota không âm, tiêu thụ nonce QR cuối cùng — vẫn thực thi ở **PostgreSQL** (constraint, atomic SQL, transaction). Redis là cổng nhanh đầu tiên; PostgreSQL là nguồn sự thật.
+Dùng **Redis** cho phần **ephemeral, nhạy hiệu năng** không mang vai trò source of
+truth: **lock chống quét trùng**, **rate limit** và cache tùy chọn. QR token, TTL,
+trạng thái dùng-một-lần và atomic consume nằm hoàn toàn ở **PostgreSQL**. Redis
+không được tự mình sinh ra `QR_EXPIRED`/`QR_ALREADY_USED`; PostgreSQL là chốt duy
+nhất cho nonce. Các bất biến bền vững khác vẫn dùng constraint/atomic SQL/transaction.
 
 ## Hệ quả
-Tích cực: độ trễ thấp cho trạng thái ephemeral, TTL tự nhiên, lock ngắn phân tán đơn giản, rate limit. Đánh đổi: thêm hạ tầng; Redis không phải system-of-record (dữ liệu có thể bị evict); không được dựa hoàn toàn vào Redis cho uniqueness mang tính đúng-đắn.
+Tích cực: Redis eviction/restart không đốt hoặc từ chối nhầm QR token hợp lệ; DB
+transaction quyết định duy nhất việc consume. Đánh đổi: mỗi issue/scan token đi qua
+PostgreSQL; Redis vẫn là hạ tầng cần thiết cho duplicate-scan window/rate limit/cache.
 
 ## Quy tắc
-- Use case Redis: QR token TTL + nonce một lần, lock cửa sổ chống quét trùng, rate limit, read cache.
+- Use case Redis: lock cửa sổ chống quét trùng, rate limit, read cache.
+- QR token TTL + nonce một lần thuộc PostgreSQL; consume bằng guarded atomic update.
 - Mọi bất biến mang tính đúng-đắn PHẢI có thêm constraint/atomic update ở PostgreSQL.
 - Lock ngắn hạn và có giới hạn thời gian (TTL) để tránh deadlock khi crash.
-- Không lưu dữ liệu nhạy cảm (CCCD, token) trong Redis quá TTL cần thiết.
+- Duplicate lock phải có owner token; chỉ request sở hữu mới được release.
+- Không lưu CCCD hoặc QR nonce trong Redis.

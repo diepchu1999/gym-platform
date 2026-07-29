@@ -19,6 +19,7 @@ Cho phép member vào các chi nhánh gym bằng mã QR tạm thời.
 - Chặn quét trùng trong 3–5 phút.
 - Mọi gói chính dùng được trên tất cả chi nhánh.
 - Trial không giới hạn khung giờ.
+- Trial chỉ được check-in khi KYC CCCD hiện vẫn ở trạng thái `APPROVED` (BR-006).
 
 ## Luồng chính
 1. Member mở app.
@@ -63,6 +64,7 @@ Dùng transaction và atomic update/unique trên việc sử dụng token.
 - Member trả phí check-in thành công.
 - Trial member check-in lần đầu thành công.
 - Trial check-in lần 2 cùng ngày bị từ chối.
+- Membership `TRIAL` được tạo trực tiếp nhưng chưa có KYC approved bị từ chối với `KYC_REQUIRED`.
 - QR hết hạn bị từ chối.
 - QR đã dùng bị từ chối.
 - Quét trùng bị từ chối.
@@ -71,6 +73,16 @@ Dùng transaction và atomic update/unique trên việc sử dụng token.
 
 > Chỉ là chi tiết triển khai — KHÔNG đổi business rule ở trên. Xem ADR-0009 (Redis) + `architecture/solution-architecture.md`.
 
-- **Redis (ephemeral / cổng nhanh)**: QR token TTL (30–60s), nonce một lần, lock chống quét trùng (cửa sổ 3–5 phút), và rate limit.
-- **PostgreSQL (durable / nguồn sự thật)**: tiêu thụ nonce QR cuối cùng (unique constraint), giới hạn check-in trial theo ngày, và checkin log. Bảo vệ race condition có thẩm quyền nằm ở đây, không ở Redis.
-- Mẫu: Redis là kiểm tra nhanh đầu tiên; unique/atomic update của DB là chốt có thẩm quyền. Cả hai phải nhất quán trước khi cho vào.
+- **Redis (ephemeral)**: owner-token lock chống quét trùng (cửa sổ 3–5 phút),
+  rate limit và cache; không lưu nonce.
+- **PostgreSQL (nguồn sự thật)**: QR token TTL + guarded atomic nonce consume, giới
+  hạn check-in trial theo ngày và checkin log.
+- Policy được đánh giá trước lock/consume. Policy deny ghi log nhưng không đốt token
+  và không khóa member; chỉ ALLOWED giữ duplicate lock tới TTL.
+- Nonce không tồn tại được ghi warning ở application log (không ghi
+  `checkin_log` vì chưa xác định được `member_id` bắt buộc).
+- `POST /checkins/qr-tokens` yêu cầu `branchCode` và quyền branch-scoped
+  `CHECKIN_SUPPORT`.
+- **KYC defense-in-depth**: scan chỉ gọi `KycDirectory.isKycApproved(memberId)` khi
+  active membership có `packageType=TRIAL`; paid membership không thêm round-trip.
+  Trial thiếu KYC approved bị ghi `checkin_log` với `DENIED/KYC_REQUIRED`.

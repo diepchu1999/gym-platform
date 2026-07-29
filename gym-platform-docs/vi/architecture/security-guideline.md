@@ -41,7 +41,10 @@ Quy tắc:
 ## Bảo mật QR
 - QR token nên hết hạn trong 30–60 giây.
 - QR token nên gồm nonce hoặc định danh dùng-một-lần.
-- Đánh dấu nonce đã dùng sau khi quét thành công.
+- Phát QR tại quầy yêu cầu `CHECKIN_SUPPORT` theo `branchCode`.
+- PostgreSQL guarded atomic update là chốt duy nhất đánh dấu nonce đã dùng; Redis
+  không lưu/xóa nonce.
+- Policy deny không consume token và không để lại duplicate lock.
 - Chặn quét trùng trong 3–5 phút.
 - Không nhúng dữ liệu nhạy cảm của member trực tiếp vào QR.
 

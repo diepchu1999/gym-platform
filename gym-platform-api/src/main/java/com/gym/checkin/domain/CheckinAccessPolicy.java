@@ -2,13 +2,12 @@ package com.gym.checkin.domain;
 
 public final class CheckinAccessPolicy {
     private static final String ACTIVE_MEMBER_STATUS = "ACTIVE";
-    private static final String TRIAL_PACKAGE_TYPE = "TRIAL";
-    private static final Integer TRIAL_DAILY_LIMIT = 1;
 
     public CheckinDecision evaluate(
             boolean branchActive,
             String memberStatus,
-            CheckinMembershipAccess membership
+            CheckinMembershipAccess membership,
+            boolean kycApproved
     ) {
         if (!branchActive) {
             return CheckinDecision.denied(CheckinDeniedReason.BRANCH_UNAVAILABLE, defaultType(membership), membershipId(membership));
@@ -19,21 +18,23 @@ public final class CheckinAccessPolicy {
         if (membership == null) {
             return CheckinDecision.denied(CheckinDeniedReason.PACKAGE_EXPIRED, CheckinType.PAID, null);
         }
+        if (membership.isTrial() && !kycApproved) {
+            return CheckinDecision.denied(
+                    CheckinDeniedReason.KYC_REQUIRED,
+                    CheckinType.TRIAL,
+                    membership.id()
+            );
+        }
 
-        CheckinType type = isTrial(membership) ? CheckinType.TRIAL : CheckinType.PAID;
+        CheckinType type = membership.isTrial() ? CheckinType.TRIAL : CheckinType.PAID;
         return CheckinDecision.allowed(type, membership.id());
-    }
-
-    private static boolean isTrial(CheckinMembershipAccess membership) {
-        return TRIAL_PACKAGE_TYPE.equals(membership.packageType())
-                || TRIAL_DAILY_LIMIT.equals(membership.dailyCheckinLimit());
     }
 
     private static CheckinType defaultType(CheckinMembershipAccess membership) {
         if (membership == null) {
             return CheckinType.PAID;
         }
-        return isTrial(membership) ? CheckinType.TRIAL : CheckinType.PAID;
+        return membership.isTrial() ? CheckinType.TRIAL : CheckinType.PAID;
     }
 
     private static Long membershipId(CheckinMembershipAccess membership) {

@@ -39,7 +39,10 @@ Rules:
 
 - QR token should expire within 30-60 seconds.
 - QR token should include nonce or one-time-use identifier.
-- Mark nonce as used after successful scan.
+- Issuing a front-desk QR requires branch-scoped `CHECKIN_SUPPORT` for `branchCode`.
+- A guarded PostgreSQL atomic update is the sole nonce-consumption authority; Redis
+  does not store or delete the nonce.
+- Policy denial does not consume the token or leave a duplicate-scan lock.
 - Prevent duplicate scan within 3-5 minutes.
 - Do not encode sensitive member data directly in QR.
 
