@@ -7,6 +7,7 @@ public record MemberRef(
         String code,
         String fullName,
         String phone,
+        long homeBranchId,
         MemberStatus status
 ) {
 }

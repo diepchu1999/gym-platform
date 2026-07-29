@@ -21,6 +21,13 @@ ACTIVE -> BLACKLISTED
 - SUSPENDED: tạm khóa bởi quy tắc hệ thống/admin.
 - BLACKLISTED: bị khóa do vấn đề nghiêm trọng.
 
+Luồng tự động nội bộ:
+- KYC được duyệt hoặc membership chuyển `PENDING_PAYMENT -> ACTIVE` có thể nâng
+  member từ `REGISTERED`/`KYC_PENDING` lên `ACTIVE`.
+- Luồng tự động không được mở lại member đang `INACTIVE`, `SUSPENDED` hoặc
+  `BLACKLISTED`; các thay đổi status của admin phải đi qua
+  `MEMBER_STATUS_MANAGE` và state-flow ở trên.
+
 ## Trạng thái KYC / Verification
 
 ```text
@@ -33,10 +40,17 @@ APPROVED -> EXPIRED
 ## Trạng thái Trial
 
 ```text
-KYC_PENDING -> ACTIVE -> EXPIRED
+CREATE_AFTER_KYC_APPROVED -> ACTIVE -> EXPIRED
 ACTIVE -> CONVERTED
-KYC_PENDING -> CANCELLED
 ```
+
+Luồng hiện tại chỉ tạo `trial_usage` sau khi KYC đã `APPROVED`, vì vậy record được
+insert trực tiếp ở `ACTIVE`; không tạo một trạng thái `KYC_PENDING` trung gian rồi
+chuyển ngay trong cùng request. `KYC_PENDING`/`CANCELLED` được giữ trong catalog DB
+cho luồng giữ suất trước KYC nếu được chốt và triển khai về sau.
+
+TODO: cần lifecycle job đưa `trial_usage` và membership trial sang `EXPIRED` sau
+`trial_ended_at`; scheduler nằm ngoài epic Member KYC + Trial hiện tại.
 
 ## Trạng thái Membership
 

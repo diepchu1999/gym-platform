@@ -80,6 +80,8 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI}
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/gym-platform/protocol/openid-connect/certs
+      KYC_IDENTITY_PEPPER: ${KYC_IDENTITY_PEPPER:?KYC_IDENTITY_PEPPER is required}
+      TRIAL_PACKAGE_PLAN_CODE: ${TRIAL_PACKAGE_PLAN_CODE:-PP-TRIAL}
       TRACING_SAMPLE: ${TRACING_SAMPLE:-0.0}
       ZIPKIN_ENDPOINT: ${ZIPKIN_ENDPOINT:-http://zipkin:9411/api/v2/spans}
       JAVA_OPTS: ${APP_JAVA_OPTS:--XX:MaxRAMPercentage=65.0 -XX:+ExitOnOutOfMemoryError}

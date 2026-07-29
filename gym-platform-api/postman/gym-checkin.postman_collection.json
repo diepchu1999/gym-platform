@@ -1,0 +1,592 @@
+{
+  "info": {
+    "_postman_id": "b1e7c9a4-3d2f-4a10-9c11-checkin-e2e-001",
+    "name": "GYM Platform - Check-in E2E",
+    "description": "End-to-end test cho module Check-in (P4).\n\nYÊU CẦU TRƯỚC KHI CHẠY:\n1) Hạ tầng: docker compose -f infra/docker/docker-compose.yml up -d postgres keycloak redis\n2) App chạy trên :8080 (IntelliJ: com.gym.GymPlatformApiApplication)\n3) Sau request 'Create member' PHẢI flip status member sang ACTIVE bằng SQL (chưa có API activate):\n   UPDATE member.member_profile SET status='ACTIVE' WHERE code='MB-TEST';\n   (và WHERE code='MB-TRIAL' cho nhánh trial)\n4) Ở nhánh trial: sau 'Scan trial #1 (ALLOWED)' chạy: docker exec gym-platform-redis redis-cli FLUSHALL rồi mới chạy tiếp.\n\nAuth: collection dùng Bearer {{token}}; request 'Get token' để No Auth và tự lưu token.\nToken Keycloak sống ~5 phút — hết hạn thì chạy lại 'Get token'.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "BR-TEST" },
+    { "key": "memberCode", "value": "MB-TEST" },
+    { "key": "planCode", "value": "PP-MONTH" },
+    { "key": "membershipCode", "value": "" },
+    { "key": "nonce", "value": "" },
+    { "key": "trialMemberCode", "value": "MB-TRIAL" },
+    { "key": "trialPlanCode", "value": "PP-TRIAL" },
+    { "key": "trialMembershipCode", "value": "" },
+    { "key": "trialNonce", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get token (superadmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.access_token);",
+                  "pm.test('got access_token', function () {",
+                  "  pm.expect(json.access_token).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": {
+              "raw": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token",
+              "host": ["{{kc}}"],
+              "path": ["realms", "{{realm}}", "protocol", "openid-connect", "token"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Seed (paid path)",
+      "item": [
+        {
+          "name": "Create branch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{branchCode}}\",\n  \"name\": \"Test Branch\",\n  \"address\": \"1 Test\",\n  \"district\": \"Q1\",\n  \"city\": \"HCMC\",\n  \"phone\": \"0900000000\",\n  \"open24h\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/branches",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "branches"]
+            }
+          }
+        },
+        {
+          "name": "Create member (REGISTERED) -> then SQL flip ACTIVE",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{memberCode}}\",\n  \"fullName\": \"Test Member\",\n  \"phone\": \"0900000001\",\n  \"homeBranchCode\": \"{{branchCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/members",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "members"]
+            },
+            "description": "Sau request nay chay SQL: UPDATE member.member_profile SET status='ACTIVE' WHERE code='MB-TEST'; (chua co API activate; neu bo qua -> scan se MEMBER_BLOCKED)."
+          }
+        },
+        {
+          "name": "Create package plan (PAID monthly)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{planCode}}\",\n  \"name\": \"Monthly\",\n  \"packageType\": \"MONTHLY\",\n  \"durationDays\": 30,\n  \"price\": 500000,\n  \"currency\": \"VND\",\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/package-plans",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "package-plans"]
+            }
+          }
+        },
+        {
+          "name": "Create membership (saves membershipCode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var d = pm.response.json().data;",
+                  "pm.collectionVariables.set('membershipCode', d.code);",
+                  "pm.test('membership created', function () {",
+                  "  pm.expect(d.code).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"saleBranchCode\": \"{{branchCode}}\",\n  \"effectiveFrom\": \"2026-07-29T00:00:00+07:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/memberships",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "memberships"]
+            }
+          }
+        },
+        {
+          "name": "Activate membership (PENDING_PAYMENT -> ACTIVE)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/memberships/{{membershipCode}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "memberships", "{{membershipCode}}", "status"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Check-in (paid)",
+      "item": [
+        {
+          "name": "Issue QR token (saves nonce)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('nonce', pm.response.json().data.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/qr-tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "qr-tokens"]
+            }
+          }
+        },
+        {
+          "name": "Scan -> ALLOWED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('result = ALLOWED', function () {",
+                  "  pm.expect(pm.response.json().data.result).to.eql('ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{nonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            }
+          }
+        },
+        {
+          "name": "Scan again (same nonce) -> QR_ALREADY_USED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deniedReason = QR_ALREADY_USED', function () {",
+                  "  pm.expect(pm.response.json().data.deniedReason).to.eql('QR_ALREADY_USED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{nonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            }
+          }
+        },
+        {
+          "name": "Issue QR token #2 (saves nonce)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('nonce', pm.response.json().data.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/qr-tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "qr-tokens"]
+            }
+          }
+        },
+        {
+          "name": "Scan #2 (within 3 min of ALLOWED) -> DUPLICATE_SCAN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deniedReason = DUPLICATE_SCAN', function () {",
+                  "  pm.expect(pm.response.json().data.deniedReason).to.eql('DUPLICATE_SCAN');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{nonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            }
+          }
+        },
+        {
+          "name": "Issue QR token for EXPIRED test (wait 65s before scan)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('nonce', pm.response.json().data.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/qr-tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "qr-tokens"]
+            },
+            "description": "Token TTL = 60s. Doi > 60s roi moi chay 'Scan -> QR_EXPIRED'. Neu chay lien tay se dinh DUPLICATE_SCAN thay vi QR_EXPIRED."
+          }
+        },
+        {
+          "name": "Scan (after 65s) -> QR_EXPIRED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deniedReason = QR_EXPIRED', function () {",
+                  "  pm.expect(pm.response.json().data.deniedReason).to.eql('QR_EXPIRED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{nonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Trial (DB authoritative)",
+      "item": [
+        {
+          "name": "Create trial plan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{trialPlanCode}}\",\n  \"name\": \"Trial 7d\",\n  \"packageType\": \"TRIAL\",\n  \"durationDays\": 7,\n  \"price\": 0,\n  \"currency\": \"VND\",\n  \"dailyCheckinLimit\": 1,\n  \"active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/package-plans",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "package-plans"]
+            }
+          }
+        },
+        {
+          "name": "Create trial member -> then SQL flip ACTIVE",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{trialMemberCode}}\",\n  \"fullName\": \"Trial Member\",\n  \"phone\": \"0900000002\",\n  \"homeBranchCode\": \"{{branchCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/members",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "members"]
+            },
+            "description": "Chay SQL: UPDATE member.member_profile SET status='ACTIVE' WHERE code='MB-TRIAL';"
+          }
+        },
+        {
+          "name": "Create trial membership (saves trialMembershipCode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('trialMembershipCode', pm.response.json().data.code);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\",\n  \"packagePlanCode\": \"{{trialPlanCode}}\",\n  \"saleBranchCode\": \"{{branchCode}}\",\n  \"effectiveFrom\": \"2026-07-29T00:00:00+07:00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/memberships",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "memberships"]
+            }
+          }
+        },
+        {
+          "name": "Activate trial membership",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/memberships/{{trialMembershipCode}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "memberships", "{{trialMembershipCode}}", "status"]
+            }
+          }
+        },
+        {
+          "name": "Issue trial token (saves trialNonce)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('trialNonce', pm.response.json().data.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/qr-tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "qr-tokens"]
+            }
+          }
+        },
+        {
+          "name": "Scan trial #1 -> ALLOWED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('result = ALLOWED', function () {",
+                  "  pm.expect(pm.response.json().data.result).to.eql('ALLOWED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{trialNonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            },
+            "description": "SAU request nay: docker exec gym-platform-redis redis-cli FLUSHALL (xoa dup-lock + nonce) roi chay tiep de chung minh DB moi la chot."
+          }
+        },
+        {
+          "name": "Issue trial token #2 (after FLUSHALL, saves trialNonce)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('trialNonce', pm.response.json().data.nonce);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{trialMemberCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/qr-tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "qr-tokens"]
+            }
+          }
+        },
+        {
+          "name": "Scan trial #2 -> TRIAL_DAILY_LIMIT_REACHED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deniedReason = TRIAL_DAILY_LIMIT_REACHED', function () {",
+                  "  pm.expect(pm.response.json().data.deniedReason).to.eql('TRIAL_DAILY_LIMIT_REACHED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nonce\": \"{{trialNonce}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"deviceId\": \"gate-1\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/checkins/scan",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "checkins", "scan"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

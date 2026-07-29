@@ -40,6 +40,7 @@ final class MemberRowMappers {
             Rows.string(rs, "code"),
             Rows.string(rs, "full_name"),
             Rows.string(rs, "phone"),
+            Rows.longValue(rs, "home_branch_id"),
             MemberStatus.valueOf(Rows.string(rs, "status"))
     );
 

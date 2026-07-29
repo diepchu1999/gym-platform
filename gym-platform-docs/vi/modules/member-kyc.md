@@ -26,11 +26,16 @@ Quản lý hồ sơ member, chuyển đổi lead, KYC CCCD, xác minh sinh viên
 ## Quy tắc nghiệp vụ
 - Trial yêu cầu KYC CCCD được duyệt.
 - Một CCCD chỉ dùng trial một lần.
+- Một member chỉ dùng trial một lần, kể cả khi có thể nộp CCCD khác.
 - Trial miễn phí 7 ngày.
 - Trial cho 1 check-in/ngày.
 - Trial gồm 1 buổi group class.
 - Giảm giá sinh viên yêu cầu xác minh sinh viên được duyệt.
-- Không lộ CCCD đầy đủ cho vai trò không có quyền.
+- Không lưu hoặc trả CCCD đầy đủ. Response chỉ trả số đã che.
+- CCCD chuẩn hóa được băm bằng HMAC-SHA256 với `KYC_IDENTITY_PEPPER` để phát hiện trùng.
+- `KYC_IDENTITY_PEPPER` là secret cố định vĩnh viễn: không commit, không log và không
+  tự ý thay đổi sau khi đã có dữ liệu. Đổi key làm mất khả năng so trùng với toàn bộ
+  hash đã lưu; nếu key bị lộ, miền CCCD 12 chữ số vẫn có thể bị brute-force.
 
 ## Trường dữ liệu gợi ý
 
@@ -38,25 +43,84 @@ Member:
 - id, code, full_name, phone, email, gender, date_of_birth, home_branch_id, status, created_at, updated_at
 
 KYC Request:
-- id, member_id, identity_type, identity_number_masked, identity_number_hash, front_image_url, back_image_url, status, submitted_at, reviewed_by, reviewed_at, rejection_reason
+- id, request_code, member_id, identity_type, identity_number_masked, identity_number_hash, front_image_key, back_image_key, status, submitted_at, reviewed_by, reviewed_at, rejection_reason
 
 Student Verification:
-- id, member_id, school_name, student_card_image_url, status, expired_at, reviewed_by, reviewed_at
+- id, verification_code, member_id, school_name, student_card_image_key, status, expired_at, reviewed_by, reviewed_at
 
 Trial Usage:
 - id, member_id, identity_number_hash, trial_started_at, trial_ended_at, status
 
 ## Gợi ý API
-- `POST /members`
-- `GET /members/{id}`
-- `PATCH /members/{id}`
-- `POST /members/{id}/kyc-requests`
-- `POST /kyc-requests/{id}/approve`
-- `POST /kyc-requests/{id}/reject`
-- `POST /kyc-requests/{id}/request-resubmit`
-- `POST /members/{id}/student-verifications`
-- `POST /student-verifications/{id}/approve`
-- `POST /student-verifications/{id}/reject`
+- `POST /api/v1/admin/members`
+- `GET /api/v1/admin/members/{code}`
+- `PATCH /api/v1/admin/members/{code}`
+- `PATCH /api/v1/admin/members/{code}/status`
+- `POST /api/v1/admin/members/{memberCode}/kyc-requests`
+- `GET /api/v1/admin/members/{memberCode}/kyc-requests`
+- `GET /api/v1/admin/kyc-requests/{requestCode}`
+- `POST /api/v1/admin/kyc-requests/{requestCode}/approve`
+- `POST /api/v1/admin/kyc-requests/{requestCode}/reject`
+- `POST /api/v1/admin/kyc-requests/{requestCode}/request-resubmit`
+- `POST /api/v1/admin/members/{memberCode}/student-verifications`
+- `GET /api/v1/admin/members/{memberCode}/student-verifications`
+- `GET /api/v1/admin/student-verifications/{verificationCode}`
+- `POST /api/v1/admin/student-verifications/{verificationCode}/approve`
+- `POST /api/v1/admin/student-verifications/{verificationCode}/reject`
+- `POST /api/v1/admin/members/{memberCode}/trial`
+
+## Phân quyền cập nhật member
+- `MEMBER_MANAGE`: sửa hồ sơ và submit KYC tại quầy; cấp cho Operation Manager,
+  Branch Manager, Customer Care và Receptionist.
+- `MEMBER_STATUS_MANAGE`: đổi status theo status-flow; chỉ cấp cho Operation Manager và Branch Manager.
+- Đổi home branch yêu cầu `MEMBER_MANAGE` ở cả chi nhánh hiện tại và chi nhánh mới.
+- Cross-module `MemberLifecycle` chỉ expose intent hẹp; không có setter status tùy ý.
+- Khi membership trả phí chuyển `PENDING_PAYMENT -> ACTIVE`, membership gọi
+  `MemberLifecycle.markActiveOnMembershipActivation`. Việc nâng member chỉ hợp lệ từ
+  `REGISTERED`/`KYC_PENDING`; không tự mở khóa `INACTIVE`/`SUSPENDED`/`BLACKLISTED`.
+
+## Contract KYC hiện tại (S2)
+- Submit và sửa hồ sơ yêu cầu `MEMBER_MANAGE` tại home branch của member.
+- Đọc/approve/reject/request-resubmit KYC yêu cầu `KYC_APPROVE` tại home branch.
+- Approve/reject/resubmit resolve `reviewed_by` từ JWT subject qua
+  `BranchAuthorizationService`; controller không tự lookup account/staff.
+- `frontImageKey`/`backImageKey` là object key bắt buộc, tối đa 255 ký tự và
+  không được là URL `http(s)`.
+- Submit tạo dòng mới. Sau `REJECTED`/`REQUEST_RESUBMIT`, lần nộp tiếp theo giữ
+  nguyên dòng cũ để bảo toàn audit trail.
+- Không cho submit request mới nếu member đã có KYC `APPROVED`.
+- Partial unique index chặn nhiều request `PENDING` cho cùng member.
+- Approve là guarded update `PENDING -> APPROVED`; unique index ở PostgreSQL
+  quyết định CCCD trùng trong race và trả conflict 409.
+- Audit log cho approve/reject/resubmit thuộc P8; S2 chỉ giữ `reviewed_by`,
+  `reviewed_at` và TODO tích hợp audit, không tự nhét implementation P8.
+- CCCD masked chỉ giữ 4 số cuối, ví dụ `********1234`.
+
+## Contract student verification (S3)
+- Submit dùng `MEMBER_MANAGE`; đọc/approve/reject dùng `KYC_APPROVE` tại home branch.
+- `studentCardImageKey` là object key bắt buộc, tối đa 255 ký tự và không nhận URL `http(s)`.
+- Partial unique index chặn nhiều verification `PENDING` cho cùng member.
+- Approve/reject chỉ chuyển atomically từ `PENDING`; request cạnh tranh nhận conflict.
+- Approve mặc định `expiredAt = reviewedAt + 1 năm`; client có thể truyền ISO datetime
+  tương lai để override.
+- Approve chỉ set `member.is_student=true` khi member ở `REGISTERED`,
+  `KYC_PENDING`, `ACTIVE` hoặc `INACTIVE`; không cập nhật `LEAD`, `SUSPENDED`,
+  `BLACKLISTED`.
+
+## Contract trial activation (S4)
+- Body bắt buộc có `saleBranchCode`; người thao tác phải có `PACKAGE_SELL` tại chi
+  nhánh bán.
+- Member phải có KYC `APPROVED`. KYC chỉ ghi `kyc.trial_usage`, sau đó gọi
+  `membership.api.MembershipProvisioning`; không ghi trực tiếp schema `membership`.
+- Plan lấy từ `TRIAL_PACKAGE_PLAN_CODE` (mặc định local `PP-TRIAL`) và phải đang
+  active, loại `TRIAL`, giá 0, thời hạn 7 ngày, giới hạn 1 check-in/ngày.
+- Membership trial được tạo trực tiếp ở trạng thái `ACTIVE`; module membership gọi
+  `MemberLifecycle.markActiveOnMembershipActivation`. Lifecycle không mở khóa member
+  `INACTIVE`/`SUSPENDED`/`BLACKLISTED`.
+- PostgreSQL là chốt race: `UNIQUE(identity_number_hash)` bảo đảm một CCCD chỉ trial
+  một lần và `ux_trial_member_once(member_id)` bảo đảm một member chỉ trial một lần.
+  Cả `EXPIRED`/`CONVERTED`/`CANCELLED` vẫn giữ dòng lịch sử nên không được cấp lại.
+- TODO(P8 audit): ghi audit cho thao tác cấp trial khi module audit được triển khai.
 
 ## Edge cases
 - Cùng phone đã dùng bởi member hiện hữu.
@@ -73,4 +137,5 @@ Trial Usage:
 - Duyệt KYC.
 - Từ chối KYC.
 - Chặn trial lần 2 với cùng CCCD.
+- Chặn trial lần 2 với cùng member dù dùng CCCD khác.
 - Che CCCD trong response thông thường.

@@ -7,5 +7,15 @@ public enum MemberStatus {
     ACTIVE,
     INACTIVE,
     SUSPENDED,
-    BLACKLISTED
+    BLACKLISTED;
+
+    public boolean canTransitionTo(MemberStatus target) {
+        return switch (this) {
+            case LEAD -> target == REGISTERED;
+            case REGISTERED -> target == KYC_PENDING;
+            case KYC_PENDING -> target == ACTIVE;
+            case ACTIVE -> target == INACTIVE || target == SUSPENDED || target == BLACKLISTED;
+            case INACTIVE, SUSPENDED, BLACKLISTED -> false;
+        };
+    }
 }
