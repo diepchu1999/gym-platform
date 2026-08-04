@@ -1,12 +1,9 @@
 package com.gym.membership.adapter.in.rest.admin;
 
-import com.gym.membership.adapter.in.rest.admin.request.CreateMembershipRequest;
 import com.gym.membership.adapter.in.rest.admin.request.UpdateMembershipStatusRequest;
 import com.gym.membership.adapter.in.rest.admin.response.MembershipDetailResponse;
 import com.gym.membership.adapter.in.rest.admin.response.MembershipListItemResponse;
-import com.gym.membership.application.command.CreateMembershipCommand;
 import com.gym.membership.application.command.UpdateMembershipStatusCommand;
-import com.gym.membership.application.port.in.CreateMembershipUseCase;
 import com.gym.membership.application.port.in.GetMembershipUseCase;
 import com.gym.membership.application.port.in.ListMemberMembershipsUseCase;
 import com.gym.membership.application.port.in.UpdateMembershipStatusUseCase;
@@ -21,7 +18,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,48 +25,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/admin")
 class AdminMembershipController {
-    private final CreateMembershipUseCase createMembership;
     private final GetMembershipUseCase getMembership;
     private final ListMemberMembershipsUseCase listMemberMemberships;
     private final UpdateMembershipStatusUseCase updateMembershipStatus;
     private final BranchAuthorizationService authorizationService;
 
     AdminMembershipController(
-            CreateMembershipUseCase createMembership,
             GetMembershipUseCase getMembership,
             ListMemberMembershipsUseCase listMemberMemberships,
             UpdateMembershipStatusUseCase updateMembershipStatus,
             BranchAuthorizationService authorizationService
     ) {
-        this.createMembership = createMembership;
         this.getMembership = getMembership;
         this.listMemberMemberships = listMemberMemberships;
         this.updateMembershipStatus = updateMembershipStatus;
         this.authorizationService = authorizationService;
-    }
-
-    @PostMapping("/memberships")
-    ApiResponse<MembershipDetailResponse> create(
-            @AuthenticationPrincipal Jwt jwt,
-            @RequestBody CreateMembershipRequest request
-    ) {
-        CreateMembershipCommand command = CreateMembershipCommand.from(
-                request.memberCode(),
-                request.packagePlanCode(),
-                request.saleBranchCode(),
-                request.effectiveFrom()
-        );
-        authorizationService.requireBranchPermission(
-                jwt.getSubject(),
-                command.saleBranchCode(),
-                SecurityPermission.PACKAGE_SELL
-        );
-
-        return ApiResponse.success(
-                "MEMBERSHIP_CREATED",
-                "Membership created",
-                MembershipDetailResponse.fromDomain(createMembership.handle(command))
-        );
     }
 
     @GetMapping("/memberships/{code}")

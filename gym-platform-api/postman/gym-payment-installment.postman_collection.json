@@ -1,0 +1,400 @@
+{
+  "info": {
+    "_postman_id": "7cb88f0d-9d4a-45e3-a366-0739c9503e08",
+    "name": "Gym Platform - P3 Stage B Payment + Installment",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "callbackSecret", "value": "replace-with-the-same-local-secret" },
+    { "key": "branchCode", "value": "BR-PAY-B" },
+    { "key": "memberCode", "value": "MB-PAY-B" },
+    { "key": "monthlyPlanCode", "value": "PP-PAY-MONTH" },
+    { "key": "quarterlyPlanCode", "value": "PP-PAY-QUARTER" },
+    { "key": "counterOrderCode", "value": "" },
+    { "key": "counterContractCode", "value": "" },
+    { "key": "onlineOrderCode", "value": "" },
+    { "key": "onlineContractCode", "value": "" },
+    { "key": "onlinePaymentCode", "value": "" },
+    { "key": "callbackTransactionId", "value": "MOCK-TXN-P3-B-001" },
+    { "key": "membershipCountAfterCallback", "value": "" },
+    { "key": "installmentOrderCode", "value": "" },
+    { "key": "installmentContractCode", "value": "" },
+    { "key": "installmentCode", "value": "" },
+    { "key": "installmentPaymentCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get token (superadmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.collectionVariables.set('token', data.access_token);",
+                  "pm.test('access token returned', () => pm.expect(data.access_token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Seed",
+      "item": [
+        {
+          "name": "Create branch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{branchCode}}\",\n  \"name\": \"Payment Stage B Branch\",\n  \"address\": \"1 Payment Street\",\n  \"district\": \"Q1\",\n  \"city\": \"HCMC\",\n  \"phone\": \"0900000200\",\n  \"open24h\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/branches"
+          }
+        },
+        {
+          "name": "Create member",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{memberCode}}\",\n  \"fullName\": \"Payment Stage B Member\",\n  \"phone\": \"0900000201\",\n  \"homeBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/members"
+          }
+        },
+        {
+          "name": "Create monthly plan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{monthlyPlanCode}}\",\n  \"name\": \"Payment Monthly\",\n  \"packageType\": \"MONTHLY\",\n  \"durationDays\": 30,\n  \"price\": 500000,\n  \"currency\": \"VND\",\n  \"active\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/package-plans"
+          }
+        },
+        {
+          "name": "Create quarterly installment plan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{quarterlyPlanCode}}\",\n  \"name\": \"Payment Quarterly\",\n  \"packageType\": \"QUARTERLY\",\n  \"durationDays\": 90,\n  \"price\": 1200000,\n  \"currency\": \"VND\",\n  \"installmentAllowed\": true,\n  \"active\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/package-plans"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Counter payment",
+      "item": [
+        {
+          "name": "Create counter order + contract",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('counterOrderCode', data.orderCode);",
+              "pm.collectionVariables.set('counterContractCode', data.contractCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-b-counter-order-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{monthlyPlanCode}}\",\n  \"quantity\": 1\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Sign counter contract",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/admin/contracts/{{counterContractCode}}/sign" }
+        },
+        {
+          "name": "Record counter payment",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('counter payment is PAID', () => pm.expect(data.paymentStatus).to.eql('PAID'));",
+              "pm.test('counter method preserved', () => pm.expect(data.paymentMethod).to.eql('COUNTER_CARD'));"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-b-counter-payment-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentMethod\": \"COUNTER_CARD\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{counterOrderCode}}/payments/counter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Online callback + replay",
+      "item": [
+        {
+          "name": "Create online order + contract",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('onlineOrderCode', data.orderCode);",
+              "pm.collectionVariables.set('onlineContractCode', data.contractCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-b-online-order-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{monthlyPlanCode}}\",\n  \"quantity\": 1\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Sign online contract",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/admin/contracts/{{onlineContractCode}}/sign" }
+        },
+        {
+          "name": "Initiate MOCK online payment",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('onlinePaymentCode', data.paymentCode);",
+              "pm.test('online payment is pending', () => pm.expect(data.paymentStatus).to.eql('PENDING_PAYMENT'));"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-b-online-payment-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"provider\": \"MOCK\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{onlineOrderCode}}/payments/online"
+          }
+        },
+        {
+          "name": "Signed PAID callback",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const timestamp = Math.floor(Date.now() / 1000).toString();",
+                "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+                "const message = timestamp + '.' + rawBody;",
+                "const signature = CryptoJS.HmacSHA256(message, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+                "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+                "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('callback settles payment', () => pm.expect(data.paymentStatus).to.eql('PAID'));",
+                "pm.test('payment code unchanged', () => pm.expect(data.paymentCode).to.eql(pm.collectionVariables.get('onlinePaymentCode')));"
+              ] }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"providerTransactionId\":\"{{callbackTransactionId}}\",\"paymentCode\":\"{{onlinePaymentCode}}\",\"status\":\"PAID\",\"amount\":500000,\"currency\":\"VND\"}" },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Count memberships after callback",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const items = pm.response.json().data.items;",
+              "pm.collectionVariables.set('membershipCountAfterCallback', String(items.length));",
+              "pm.test('counter and online created two memberships', () => pm.expect(items.length).to.eql(2));"
+            ] }
+          }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/members/{{memberCode}}/memberships" }
+        },
+        {
+          "name": "Replay same signed callback -> prior result",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const timestamp = Math.floor(Date.now() / 1000).toString();",
+                "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+                "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+                "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+                "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "pm.test('replay returns 200', () => pm.response.to.have.status(200));",
+                "pm.test('same payment returned', () => pm.expect(pm.response.json().data.paymentCode).to.eql(pm.collectionVariables.get('onlinePaymentCode')));"
+              ] }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"providerTransactionId\":\"{{callbackTransactionId}}\",\"paymentCode\":\"{{onlinePaymentCode}}\",\"status\":\"PAID\",\"amount\":500000,\"currency\":\"VND\"}" },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Membership count unchanged after replay",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const count = pm.response.json().data.items.length;",
+              "pm.test('replay did not create a second membership', () => pm.expect(String(count)).to.eql(pm.collectionVariables.get('membershipCountAfterCallback')));"
+            ] }
+          }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/members/{{memberCode}}/memberships" }
+        }
+      ]
+    },
+    {
+      "name": "4 - Installment to DISBURSED",
+      "item": [
+        {
+          "name": "Create installment order + contract",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('installmentOrderCode', data.orderCode);",
+              "pm.collectionVariables.set('installmentContractCode', data.contractCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-b-installment-order-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{quarterlyPlanCode}}\",\n  \"quantity\": 1\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Sign installment contract",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/admin/contracts/{{installmentContractCode}}/sign" }
+        },
+        {
+          "name": "Create DRAFT installment",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.collectionVariables.set('installmentCode', data.applicationCode);",
+              "pm.test('starts in DRAFT', () => pm.expect(data.status).to.eql('DRAFT'));"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"provider\": \"MOCK_FINANCE\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{installmentOrderCode}}/installments"
+          }
+        },
+        {
+          "name": "Submit installment",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('SUBMITTED', () => pm.expect(pm.response.json().data.status).to.eql('SUBMITTED'));"] } }],
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/admin/installments/{{installmentCode}}/submit" }
+        },
+        {
+          "name": "Mark pending provider approval",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('PENDING_PROVIDER_APPROVAL', () => pm.expect(pm.response.json().data.status).to.eql('PENDING_PROVIDER_APPROVAL'));"] } }],
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/admin/installments/{{installmentCode}}/pending-provider-approval" }
+        },
+        {
+          "name": "Approve installment (must not activate)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('APPROVED but not paid', () => { pm.expect(data.status).to.eql('APPROVED'); pm.expect(data.paymentCode).to.eql(null); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"providerApplicationCode\": \"MOCK-APPROVED-001\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/installments/{{installmentCode}}/approve"
+          }
+        },
+        {
+          "name": "Disburse -> activate package",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.collectionVariables.set('installmentPaymentCode', data.paymentCode);",
+            "pm.test('DISBURSED', () => pm.expect(data.status).to.eql('DISBURSED'));",
+            "pm.test('payment created only now', () => pm.expect(data.paymentCode).to.be.a('string'));"
+          ] } }],
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/admin/installments/{{installmentCode}}/disburse" }
+        },
+        {
+          "name": "Get installment payment",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('INSTALLMENT payment is PAID', () => { pm.expect(data.paymentMethod).to.eql('INSTALLMENT'); pm.expect(data.paymentStatus).to.eql('PAID'); });"
+          ] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/payments/{{installmentPaymentCode}}" }
+        }
+      ]
+    }
+  ]
+}

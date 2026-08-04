@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -42,5 +43,17 @@ class StudentVerificationReadAdapter implements ReadStudentVerificationPort {
                 new MapSqlParameterSource("memberId", memberId),
                 StudentVerificationRowMappers.STUDENT_VERIFICATION
         );
+    }
+
+    @Override
+    public boolean existsApprovedAt(long memberId, OffsetDateTime at) {
+        Boolean exists = jdbc.queryForObject(
+                sql.load(StudentVerificationSqlPaths.EXISTS_APPROVED_AT),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId)
+                        .addValue("at", at),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
     }
 }

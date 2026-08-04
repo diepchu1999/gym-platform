@@ -108,7 +108,13 @@ BR-044: Installment is only available for quarterly and yearly packages.
 
 BR-045: Installment is handled by finance providers such as FE Credit or Home Credit.
 
-BR-046: Once finance provider approves/disburses, gym treats the payment as valid.
+BR-046: The gym treats an installment as valid payment only after the finance
+provider has disbursed it and the application is `DISBURSED`. `APPROVED` means
+the application was approved, but funds have not reached the gym, so the
+contract/membership must not be activated yet.
+
+This is a project-owner decision to avoid activating service before the gym has
+actually received the funds.
 
 ## Product, Inventory, Pantry
 

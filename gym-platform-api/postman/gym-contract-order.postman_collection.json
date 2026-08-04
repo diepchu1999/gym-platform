@@ -1,0 +1,407 @@
+{
+  "info": {
+    "_postman_id": "253235dd-a028-45eb-bfc1-c699627b68a2",
+    "name": "Gym Platform - P3 Stage A Contract + Order",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "BR-ORDER-A" },
+    { "key": "memberCode", "value": "MB-ORDER-A" },
+    { "key": "planCode", "value": "PP-ORDER-MONTH" },
+    { "key": "trialPlanCode", "value": "PP-ORDER-TRIAL" },
+    { "key": "studentPlanCode", "value": "PP-ORDER-STUDENT" },
+    { "key": "idempotencyKey", "value": "p3-stage-a-purchase-001" },
+    { "key": "orderCode", "value": "" },
+    { "key": "contractCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get token (superadmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.access_token);",
+                  "pm.test('access token returned', () => pm.expect(json.access_token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Seed",
+      "item": [
+        {
+          "name": "Create branch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{branchCode}}\",\n  \"name\": \"Order Stage A Branch\",\n  \"address\": \"1 Test\",\n  \"district\": \"Q1\",\n  \"city\": \"HCMC\",\n  \"phone\": \"0900000100\",\n  \"open24h\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/branches"
+          }
+        },
+        {
+          "name": "Create member",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{memberCode}}\",\n  \"fullName\": \"Order Stage A Member\",\n  \"phone\": \"0900000101\",\n  \"homeBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/members"
+          }
+        },
+        {
+          "name": "Create monthly package plan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{planCode}}\",\n  \"name\": \"Monthly Stage A\",\n  \"packageType\": \"MONTHLY\",\n  \"durationDays\": 30,\n  \"price\": 500000,\n  \"currency\": \"VND\",\n  \"active\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/package-plans"
+          }
+        },
+        {
+          "name": "Create unsupported trial plan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{trialPlanCode}}\",\n  \"name\": \"Trial Stage A\",\n  \"packageType\": \"TRIAL\",\n  \"durationDays\": 7,\n  \"price\": 0,\n  \"currency\": \"VND\",\n  \"dailyCheckinLimit\": 1,\n  \"active\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/package-plans"
+          }
+        },
+        {
+          "name": "Create student plan",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{studentPlanCode}}\",\n  \"name\": \"Student Stage A\",\n  \"packageType\": \"STUDENT\",\n  \"durationDays\": 30,\n  \"price\": 300000,\n  \"currency\": \"VND\",\n  \"studentOnly\": true,\n  \"active\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/package-plans"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Package purchase",
+      "item": [
+        {
+          "name": "Create order + contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('order waits for payment', () => pm.expect(data.status).to.eql('PENDING_PAYMENT'));",
+                  "pm.test('server calculated total', () => pm.expect(Number(data.totalAmount)).to.eql(500000));",
+                  "pm.test('exactly one item', () => pm.expect(data.items).to.have.length(1));",
+                  "pm.collectionVariables.set('orderCode', data.orderCode);",
+                  "pm.collectionVariables.set('contractCode', data.contractCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Replay same idempotency key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('same order returned', () => pm.expect(data.orderCode).to.eql(pm.collectionVariables.get('orderCode')));",
+                  "pm.test('same contract returned', () => pm.expect(data.contractCode).to.eql(pm.collectionVariables.get('contractCode')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \" {{memberCode}} \",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Same key with different payload -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('conflict code', () => pm.expect(pm.response.json().code).to.eql('CONFLICT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"DIFFERENT-PLAN\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Get order detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('order code matches', () => pm.expect(pm.response.json().data.orderCode).to.eql(pm.collectionVariables.get('orderCode')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{orderCode}}"
+          }
+        },
+        {
+          "name": "Search branch orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('created order appears', () => pm.expect(data.items.some(item => item.orderCode === pm.collectionVariables.get('orderCode'))).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/orders?branchCode={{branchCode}}&memberCode={{memberCode}}&status=PENDING_PAYMENT&page=1&size=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Contract signing",
+      "item": [
+        {
+          "name": "Get unsigned contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('pending signature', () => pm.expect(data.status).to.eql('PENDING_SIGNATURE'));",
+                  "pm.test('not signed yet', () => pm.expect(data.signedAt).to.eql(null));",
+                  "pm.test('effective dates remain null', () => { pm.expect(data.effectiveFrom).to.eql(null); pm.expect(data.effectiveTo).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/contracts/{{contractCode}}"
+          }
+        },
+        {
+          "name": "Sign contract",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('status remains PENDING_SIGNATURE', () => pm.expect(data.status).to.eql('PENDING_SIGNATURE'));",
+                  "pm.test('signedAt set by server', () => pm.expect(data.signedAt).to.be.a('string'));",
+                  "pm.test('effective dates remain null', () => { pm.expect(data.effectiveFrom).to.eql(null); pm.expect(data.effectiveTo).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/contracts/{{contractCode}}/sign"
+          }
+        },
+        {
+          "name": "Sign contract again -> 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));",
+                  "pm.test('conflict code', () => pm.expect(pm.response.json().code).to.eql('CONFLICT'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/contracts/{{contractCode}}/sign"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Validation",
+      "item": [
+        {
+          "name": "Quantity greater than one -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('status 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-quantity-invalid" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"quantity\": 2\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Trial plan -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('status 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-trial-invalid" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{trialPlanCode}}\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Student plan without verification -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('status 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p3-student-invalid" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{studentPlanCode}}\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        }
+      ]
+    }
+  ]
+}

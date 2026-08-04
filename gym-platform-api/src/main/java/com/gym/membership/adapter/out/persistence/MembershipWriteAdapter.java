@@ -8,6 +8,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
+import java.util.List;
+import java.util.Optional;
 
 @Repository
 class MembershipWriteAdapter implements WriteMembershipPort {
@@ -20,9 +22,36 @@ class MembershipWriteAdapter implements WriteMembershipPort {
     }
 
     @Override
-    public long insert(NewMembership membership) {
-        MapSqlParameterSource params = new MapSqlParameterSource()
-                .addValue("code", membership.code(), Types.VARCHAR)
+    public InsertedMembership insert(NewMembership membership) {
+        InsertedMembership inserted = jdbc.queryForObject(
+                sql.load(MembershipSqlPaths.INSERT_MEMBERSHIP),
+                parameters(membership),
+                (rs, rowNum) -> new InsertedMembership(
+                        rs.getLong("id"),
+                        rs.getString("code")
+                )
+        );
+        if (inserted == null) {
+            throw new IllegalStateException("Membership insert returned no reference");
+        }
+        return inserted;
+    }
+
+    @Override
+    public Optional<InsertedMembership> insertPaid(NewMembership membership) {
+        List<InsertedMembership> inserted = jdbc.query(
+                sql.load(MembershipSqlPaths.INSERT_PAID_MEMBERSHIP),
+                parameters(membership),
+                (rs, rowNum) -> new InsertedMembership(
+                        rs.getLong("id"),
+                        rs.getString("code")
+                )
+        );
+        return inserted.stream().findFirst();
+    }
+
+    private static MapSqlParameterSource parameters(NewMembership membership) {
+        return new MapSqlParameterSource()
                 .addValue("memberId", membership.memberId(), Types.BIGINT)
                 .addValue("packagePlanId", membership.packagePlanId(), Types.BIGINT)
                 .addValue("contractId", membership.contractId(), Types.BIGINT)
@@ -30,12 +59,6 @@ class MembershipWriteAdapter implements WriteMembershipPort {
                 .addValue("status", membership.status().name(), Types.VARCHAR)
                 .addValue("effectiveFrom", membership.effectiveFrom(), Types.TIMESTAMP_WITH_TIMEZONE)
                 .addValue("effectiveTo", membership.effectiveTo(), Types.TIMESTAMP_WITH_TIMEZONE);
-
-        Long id = jdbc.queryForObject(sql.load(MembershipSqlPaths.INSERT_MEMBERSHIP), params, Long.class);
-        if (id == null) {
-            throw new IllegalStateException("Membership insert did not return id");
-        }
-        return id;
     }
 
     @Override

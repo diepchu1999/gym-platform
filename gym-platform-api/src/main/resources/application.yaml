@@ -39,6 +39,14 @@ membership:
   trial:
     package-plan-code: ${TRIAL_PACKAGE_PLAN_CODE:PP-TRIAL}
 
+payment:
+  callback:
+    max-clock-skew: ${PAYMENT_CALLBACK_MAX_CLOCK_SKEW:5m}
+  providers:
+    mock:
+      # Empty means MOCK is unavailable. The real secret must only come from env.
+      secret: ${PAYMENT_PROVIDER_MOCK_SECRET:}
+
 # Observability: Actuator + Prometheus + tracing (Zipkin)
 management:
   endpoints:

@@ -3,9 +3,12 @@ package com.gym.membership.application.port.out;
 import com.gym.membership.domain.MembershipStatus;
 
 import java.time.OffsetDateTime;
+import java.util.Optional;
 
 public interface WriteMembershipPort {
-    long insert(NewMembership membership);
+    InsertedMembership insert(NewMembership membership);
+
+    Optional<InsertedMembership> insertPaid(NewMembership membership);
 
     /**
      * Atomically transitions status only when the row still holds {@code expectedStatus}.
@@ -14,7 +17,6 @@ public interface WriteMembershipPort {
     int updateStatus(String code, MembershipStatus expectedStatus, MembershipStatus targetStatus);
 
     record NewMembership(
-            String code,
             long memberId,
             long packagePlanId,
             Long contractId,
@@ -23,5 +25,8 @@ public interface WriteMembershipPort {
             OffsetDateTime effectiveFrom,
             OffsetDateTime effectiveTo
     ) {
+    }
+
+    record InsertedMembership(long id, String code) {
     }
 }

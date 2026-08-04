@@ -60,6 +60,9 @@ ACTIVE -> SUSPENDED
 ACTIVE -> CANCELLED
 ```
 
+`PENDING_PAYMENT -> ACTIVE` là transition nội bộ dành cho provisioning sau trial
+hoặc payment hợp lệ. API admin không được phép thực hiện transition này.
+
 ## Trạng thái Contract
 
 ```text
@@ -89,6 +92,10 @@ PENDING_PROVIDER_APPROVAL -> REJECTED
 DRAFT -> CANCELLED
 SUBMITTED -> CANCELLED
 ```
+
+`APPROVED` chưa phải thanh toán hợp lệ. Chỉ action guarded
+`APPROVED -> DISBURSED` mới tạo payment `INSTALLMENT` ở `PAID` và kích hoạt
+contract/membership; đây là điểm kích hoạt duy nhất của luồng trả góp.
 
 ## Trạng thái Booking
 

@@ -9,6 +9,8 @@ import java.util.Optional;
 public interface ReadMembershipPort {
     Optional<Membership> getByCode(String code);
 
+    Optional<Membership> findByContractId(long contractId);
+
     List<Membership> listByMemberId(long memberId);
 
     boolean hasActiveMembership(long memberId);

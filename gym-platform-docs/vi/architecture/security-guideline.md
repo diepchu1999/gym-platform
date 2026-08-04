@@ -18,6 +18,26 @@ Ví dụ:
 - PT không thấy ai đã đánh giá mình.
 - Manager thấy tác giả đánh giá để xử lý nội bộ.
 
+### Quy ước migration permission
+
+- Mỗi migration tạo permission **MỚI** phải grant tường minh permission đó cho
+  `SUPER_ADMIN` trong cùng migration. `CROSS JOIN` ở `V005` chỉ phủ các permission
+  đã tồn tại tại thời điểm `V005` chạy; nó không tự phủ permission thêm sau này.
+- Migration backfill có thể dùng `CROSS JOIN` toàn bộ permission catalog với role
+  `SUPER_ADMIN` và `ON CONFLICT DO NOTHING`, nhưng không thay thế quy ước grant
+  tại migration tạo permission.
+
+### Checklist AI ĐỌC / AI GHI cho endpoint mới
+
+Trước khi chốt permission của mỗi endpoint:
+
+- **AI ĐỌC:** liệt kê các role thực tế phải xem được dữ liệu của endpoint.
+- **AI GHI:** liệt kê riêng các role được tạo, sửa, chuyển trạng thái hoặc thực
+  hiện hành động nhạy cảm; không mặc định quyền đọc đồng nghĩa quyền ghi.
+- Đối chiếu cả hai danh sách với actor/use case trong `modules/*.md`; xác nhận
+  migration grant đủ role nghiệp vụ và luôn bao gồm `SUPER_ADMIN` cho permission
+  mới.
+
 ## Dữ liệu nhạy cảm
 Dữ liệu nhạy cảm:
 - Số CCCD.

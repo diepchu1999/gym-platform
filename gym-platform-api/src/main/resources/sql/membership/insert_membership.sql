@@ -1,5 +1,4 @@
 INSERT INTO membership.membership (
-    code,
     member_id,
     package_plan_id,
     contract_id,
@@ -8,7 +7,6 @@ INSERT INTO membership.membership (
     effective_from,
     effective_to
 ) VALUES (
-    :code,
     :memberId,
     :packagePlanId,
     :contractId,
@@ -17,4 +15,4 @@ INSERT INTO membership.membership (
     :effectiveFrom,
     :effectiveTo
 )
-RETURNING id
+RETURNING id, code

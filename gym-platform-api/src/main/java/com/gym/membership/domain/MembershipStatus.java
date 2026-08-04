@@ -7,11 +7,17 @@ public enum MembershipStatus {
     SUSPENDED,
     CANCELLED;
 
-    public boolean canTransitionTo(MembershipStatus target) {
+    /**
+     * Defines transitions available to the admin status API. Internal activation
+     * from {@code PENDING_PAYMENT} to {@code ACTIVE} is performed exclusively by
+     * {@code MembershipProvisioning} through guarded SQL and intentionally does
+     * not use this policy. See
+     * {@code gym-platform-docs/vi/business/status-flow.md}.
+     */
+    public boolean canBeManuallyTransitionedTo(MembershipStatus target) {
         return switch (this) {
-            case PENDING_PAYMENT -> target == ACTIVE;
             case ACTIVE -> target == SUSPENDED || target == CANCELLED;
-            case EXPIRED, SUSPENDED, CANCELLED -> false;
+            case PENDING_PAYMENT, EXPIRED, SUSPENDED, CANCELLED -> false;
         };
     }
 }

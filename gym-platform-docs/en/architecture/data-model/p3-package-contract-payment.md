@@ -71,11 +71,13 @@ erDiagram
 | created_at / updated_at | timestamptz | NOT NULL DEFAULT now() (trigger) | |
 
 - Becomes ACTIVE after signature + valid payment (BR-043) — orchestrated in the application.
+- Stage A: `signed_at IS NOT NULL` while status remains `PENDING_SIGNATURE` means
+  signed and awaiting payment. `effective_from/effective_to` remain `NULL`.
 
 ## `order` + `order_item`
 > Table named `customer_order` / `customer_order_item` (`order` is a SQL keyword).
 
-**customer_order**: id · order_code UNIQUE · member_id (logical→member) · branch_id (logical→branch) · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id (logical→contract) · coupon_id (logical→promotion.coupon) · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · total_amount NUMERIC(14,2) · currency · created_at/updated_at.
+**customer_order**: id · order_code UNIQUE · member_id (logical→member) · branch_id (logical→branch) · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id (logical→contract) · coupon_id (logical→promotion.coupon) · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · total_amount NUMERIC(14,2) · currency · idempotency_key NULL · request_fingerprint NULL · created_at/updated_at.
 
 **customer_order_item**: id · order_id FK customer_order (intra) · item_type CHECK IN ('PACKAGE','PRODUCT','PANTRY','SESSION') · ref_id BIGINT · description · quantity INT CHECK(>0) · unit_price · line_amount · created_at. (POS multi-line — P7 reuses order/order_item.)
 
@@ -119,8 +121,11 @@ id · refund_code UNIQUE · payment_id FK payment (intra) · amount NUMERIC(14,2
 - BR-044: installment only for QUARTERLY/YEARLY → validated in the application (check `package_plan.installment_allowed`).
 
 ## Race conditions (P3)
+- Idempotent order creation: partial unique `customer_order(idempotency_key)` and
+  a SHA-256 fingerprint of normalized business fields. Order and contract are
+  created in one transaction.
 - Idempotent payment callback: unique `(provider, provider_transaction_id)` + `idempotency_key`.
 - Activate contract/membership within **one transaction** after payment is PAID.
 
 ## Planned migrations
-`V008__package_plan.sql` · `V009__contract_membership.sql` · `V010__order_payment.sql` · `V011__installment.sql`.
+`V008__package_plan.sql` · `V009__contract_membership.sql` · `V010__order_payment.sql` · `V011__installment.sql` · `V033__prepare_contract_order.sql`.
