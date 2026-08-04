@@ -18,6 +18,27 @@ Examples:
 - PT cannot see who rated them.
 - Manager can see rating author for internal handling.
 
+### Permission migration convention
+
+- Every migration that creates a **NEW** permission must explicitly grant that
+  permission to `SUPER_ADMIN` in the same migration. The `CROSS JOIN` in `V005`
+  only covered permissions that existed when `V005` ran; it does not automatically
+  cover permissions added later.
+- A backfill migration may `CROSS JOIN` the complete permission catalog with the
+  `SUPER_ADMIN` role and use `ON CONFLICT DO NOTHING`, but it does not replace the
+  grant required in each permission-creation migration.
+
+### AI READ / AI WRITE checklist for new endpoints
+
+Before finalizing permissions for each endpoint:
+
+- **AI READ:** list the actual roles that must be able to view the endpoint data.
+- **AI WRITE:** separately list the roles allowed to create, update, transition
+  status, or perform a sensitive action; read access does not imply write access.
+- Compare both lists with the actors/use cases in `modules/*.md`; verify that the
+  migration grants every business role and always includes `SUPER_ADMIN` for a
+  new permission.
+
 ## Sensitive Data
 
 Sensitive data:

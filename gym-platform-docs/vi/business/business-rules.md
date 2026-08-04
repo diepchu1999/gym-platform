@@ -111,7 +111,12 @@ BR-044: Trả góp chỉ áp dụng cho gói quý và năm.
 
 BR-045: Trả góp do công ty tài chính xử lý, ví dụ FE Credit hoặc Home Credit.
 
-BR-046: Khi công ty tài chính duyệt/giải ngân, gym coi như thanh toán hợp lệ.
+BR-046: Gym chỉ coi trả góp là thanh toán hợp lệ khi công ty tài chính đã giải
+ngân và hồ sơ ở trạng thái `DISBURSED`. `APPROVED` chỉ có nghĩa hồ sơ đã được
+duyệt; tiền chưa về gym nên chưa được kích hoạt hợp đồng/membership.
+
+Đây là quyết định của chủ dự án nhằm tránh rủi ro kích hoạt dịch vụ trước khi
+gym thực sự nhận được tiền.
 
 ## Sản phẩm, Tồn kho, Pantry
 

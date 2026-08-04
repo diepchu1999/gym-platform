@@ -5,9 +5,9 @@ import com.gym.branch.api.BranchRef;
 import com.gym.member.api.MemberDirectory;
 import com.gym.member.api.MemberLifecycle;
 import com.gym.member.api.MemberRef;
-import com.gym.membership.application.command.CreateMembershipCommand;
+import com.gym.messaging.api.OutboxRecorder;
+import com.gym.membership.api.ActivatedMembershipRef;
 import com.gym.membership.application.command.UpdateMembershipStatusCommand;
-import com.gym.membership.application.port.in.CreateMembershipUseCase;
 import com.gym.membership.application.port.in.UpdateMembershipStatusUseCase;
 import com.gym.membership.application.port.out.ReadMembershipPort;
 import com.gym.membership.application.port.out.ReadPackagePlanPort;
@@ -26,12 +26,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 @Service
 class MembershipCommandService implements
-        CreateMembershipUseCase,
         UpdateMembershipStatusUseCase,
         MembershipProvisioning {
+    private static final Set<PackageType> PAID_MAIN_PACKAGE_TYPES = Set.of(
+            PackageType.MONTHLY,
+            PackageType.QUARTERLY,
+            PackageType.YEARLY,
+            PackageType.VIP,
+            PackageType.STUDENT
+    );
     private final ReadMembershipPort readMembershipPort;
     private final WriteMembershipPort writeMembershipPort;
     private final ReadPackagePlanPort readPackagePlanPort;
@@ -39,6 +48,7 @@ class MembershipCommandService implements
     private final MemberLifecycle memberLifecycle;
     private final BranchDirectory branchDirectory;
     private final MembershipDetailAssembler assembler;
+    private final OutboxRecorder outboxRecorder;
     private final String trialPackagePlanCode;
 
     MembershipCommandService(
@@ -49,6 +59,7 @@ class MembershipCommandService implements
             MemberLifecycle memberLifecycle,
             BranchDirectory branchDirectory,
             MembershipDetailAssembler assembler,
+            OutboxRecorder outboxRecorder,
             @Value("${membership.trial.package-plan-code}") String trialPackagePlanCode
     ) {
         this.readMembershipPort = readMembershipPort;
@@ -58,40 +69,107 @@ class MembershipCommandService implements
         this.memberLifecycle = memberLifecycle;
         this.branchDirectory = branchDirectory;
         this.assembler = assembler;
+        this.outboxRecorder = outboxRecorder;
         this.trialPackagePlanCode = trialPackagePlanCode;
     }
 
     @Override
     @Transactional
-    public MembershipDetail handle(CreateMembershipCommand command) {
-        MemberRef member = memberDirectory.findRefByCode(command.memberCode())
-                .orElseThrow(() -> DomainException.validation("memberCode not found: " + command.memberCode()));
-        BranchRef branch = branchDirectory.findRefByCode(command.saleBranchCode())
-                .orElseThrow(() -> DomainException.validation("saleBranchCode not found: " + command.saleBranchCode()));
-        PackagePlan packagePlan = readPackagePlanPort.findByCode(command.packagePlanCode())
-                .orElseThrow(() -> DomainException.validation(
-                        "packagePlanCode not found: " + command.packagePlanCode()
-                ));
-
-        if (!packagePlan.active()) {
-            throw DomainException.validation("Package plan is inactive: " + packagePlan.code());
+    public ActivatedMembershipRef activatePaidContract(
+            long memberId,
+            long packagePlanId,
+            long contractId,
+            String contractCode,
+            long saleBranchId,
+            OffsetDateTime effectiveFrom,
+            OffsetDateTime effectiveTo
+    ) {
+        requirePositiveId(memberId, "memberId");
+        requirePositiveId(packagePlanId, "packagePlanId");
+        requirePositiveId(contractId, "contractId");
+        requirePositiveId(saleBranchId, "saleBranchId");
+        String normalizedContractCode = Validations.requireText(contractCode, "contractCode");
+        if (effectiveFrom == null || effectiveTo == null || !effectiveTo.isAfter(effectiveFrom)) {
+            throw DomainException.validation("Paid membership effective period is invalid");
         }
 
-        OffsetDateTime effectiveTo = calculateEffectiveTo(command.effectiveFrom(), packagePlan.durationDays());
-        String membershipCode = MembershipCodeGenerator.next();
+        MemberRef member = memberDirectory.findRefById(memberId)
+                .orElseThrow(() -> DomainException.notFound("Member not found: " + memberId));
+        BranchRef branch = branchDirectory.findRefById(saleBranchId)
+                .orElseThrow(() -> DomainException.notFound("Sale branch not found: " + saleBranchId));
+        PackagePlan packagePlan = readPackagePlanPort.findById(packagePlanId)
+                .orElseThrow(() -> DomainException.notFound(
+                        "Package plan not found: " + packagePlanId
+                ));
+        validatePaidPackagePeriod(packagePlan, effectiveFrom, effectiveTo);
 
-        writeMembershipPort.insert(new WriteMembershipPort.NewMembership(
-                membershipCode,
-                member.id(),
-                packagePlan.id(),
-                null,
-                branch.id(),
+        Optional<WriteMembershipPort.InsertedMembership> inserted =
+                writeMembershipPort.insertPaid(new WriteMembershipPort.NewMembership(
+                        member.id(),
+                        packagePlan.id(),
+                        contractId,
+                        branch.id(),
+                        MembershipStatus.PENDING_PAYMENT,
+                        effectiveFrom,
+                        effectiveTo
+                ));
+        if (inserted.isEmpty()) {
+            Membership existing = readMembershipPort.findByContractId(contractId)
+                    .orElseThrow(() -> DomainException.conflict(
+                            "Membership activation for contract is still in progress"
+                    ));
+            requireSamePaidMembership(
+                    existing,
+                    contractId,
+                    member.id(),
+                    packagePlan.id(),
+                    branch.id(),
+                    effectiveFrom,
+                    effectiveTo
+            );
+            return toActivatedRef(
+                    existing,
+                    member,
+                    packagePlan,
+                    normalizedContractCode,
+                    branch
+            );
+        }
+
+        if (writeMembershipPort.updateStatus(
+                inserted.get().code(),
                 MembershipStatus.PENDING_PAYMENT,
-                command.effectiveFrom(),
-                effectiveTo
-        ));
+                MembershipStatus.ACTIVE
+        ) == 0) {
+            throw DomainException.conflict(
+                    "Membership could not move from PENDING_PAYMENT to ACTIVE"
+            );
+        }
+        memberLifecycle.markActiveOnMembershipActivation(member.id());
 
-        return assembler.toDetail(reload(membershipCode));
+        Membership activated = reload(inserted.get().code());
+        outboxRecorder.record(
+                "membership",
+                activated.id(),
+                "MembershipActivated",
+                Map.of(
+                        "eventVersion", 1,
+                        "membershipCode", activated.code(),
+                        "memberCode", member.code(),
+                        "packagePlanCode", packagePlan.code(),
+                        "contractCode", normalizedContractCode,
+                        "saleBranchCode", branch.code(),
+                        "effectiveFrom", effectiveFrom.toString(),
+                        "effectiveTo", effectiveTo.toString()
+                )
+        );
+        return toActivatedRef(
+                activated,
+                member,
+                packagePlan,
+                normalizedContractCode,
+                branch
+        );
     }
 
     @Override
@@ -103,20 +181,10 @@ class MembershipCommandService implements
 
         MembershipStatus current = membership.status();
         MembershipStatus target = command.status();
-        if (!current.canTransitionTo(target)) {
+        if (!current.canBeManuallyTransitionedTo(target)) {
             throw DomainException.validation(
                     "Invalid membership status transition: " + current + " -> " + target
             );
-        }
-
-        if (target == MembershipStatus.ACTIVE) {
-            PackagePlan packagePlan = readPackagePlanPort.findById(membership.packagePlanId())
-                    .orElseThrow(() -> DomainException.notFound(
-                            "Package plan not found for membership: " + membership.packagePlanId()
-                    ));
-            if (!packagePlan.active()) {
-                throw DomainException.validation("Cannot activate membership for inactive package plan: " + packagePlan.code());
-            }
         }
 
         // Guarded update: only transition if the row still holds the status we validated against.
@@ -124,9 +192,6 @@ class MembershipCommandService implements
         int updated = writeMembershipPort.updateStatus(normalizedCode, current, target);
         if (updated == 0) {
             throw DomainException.conflict("Membership status changed concurrently, please retry: " + normalizedCode);
-        }
-        if (target == MembershipStatus.ACTIVE) {
-            memberLifecycle.markActiveOnMembershipActivation(membership.memberId());
         }
         return assembler.toDetail(reload(normalizedCode));
     }
@@ -151,26 +216,98 @@ class MembershipCommandService implements
                 ));
         validateTrialPackagePlan(packagePlan, effectiveFrom, effectiveTo);
 
-        String membershipCode = MembershipCodeGenerator.next();
-        writeMembershipPort.insert(new WriteMembershipPort.NewMembership(
-                membershipCode,
-                member.id(),
-                packagePlan.id(),
-                null,
-                branch.id(),
-                MembershipStatus.ACTIVE,
-                effectiveFrom,
-                effectiveTo
-        ));
+        WriteMembershipPort.InsertedMembership inserted = writeMembershipPort.insert(
+                new WriteMembershipPort.NewMembership(
+                        member.id(),
+                        packagePlan.id(),
+                        null,
+                        branch.id(),
+                        MembershipStatus.ACTIVE,
+                        effectiveFrom,
+                        effectiveTo
+                ));
         memberLifecycle.markActiveOnMembershipActivation(member.id());
 
         return new TrialMembershipRef(
-                membershipCode,
+                inserted.code(),
                 packagePlan.code(),
                 branch.code(),
                 effectiveFrom,
                 effectiveTo
         );
+    }
+
+    private static void validatePaidPackagePeriod(
+            PackagePlan packagePlan,
+            OffsetDateTime effectiveFrom,
+            OffsetDateTime effectiveTo
+    ) {
+        if (!PAID_MAIN_PACKAGE_TYPES.contains(packagePlan.packageType())) {
+            throw DomainException.validation(
+                    "Paid membership requires a main package plan: " + packagePlan.code()
+            );
+        }
+        if (packagePlan.durationDays() == null || packagePlan.durationDays() <= 0) {
+            throw DomainException.validation(
+                    "Paid package durationDays must be > 0: " + packagePlan.code()
+            );
+        }
+        if (!effectiveFrom.plusDays(packagePlan.durationDays()).isEqual(effectiveTo)) {
+            throw DomainException.validation(
+                    "Paid membership effective period does not match package duration"
+            );
+        }
+    }
+
+    private static void requireSamePaidMembership(
+            Membership membership,
+            long contractId,
+            long memberId,
+            long packagePlanId,
+            long saleBranchId,
+            OffsetDateTime effectiveFrom,
+            OffsetDateTime effectiveTo
+    ) {
+        boolean same = membership.contractId() != null
+                && membership.contractId() == contractId
+                && membership.memberId() == memberId
+                && membership.packagePlanId() == packagePlanId
+                && membership.saleBranchId() == saleBranchId
+                && membership.status() == MembershipStatus.ACTIVE
+                && membership.effectiveFrom() != null
+                && membership.effectiveFrom().isEqual(effectiveFrom)
+                && membership.effectiveTo() != null
+                && membership.effectiveTo().isEqual(effectiveTo);
+        if (!same) {
+            throw DomainException.conflict(
+                    "Contract is already linked to a different or incomplete membership"
+            );
+        }
+    }
+
+    private static ActivatedMembershipRef toActivatedRef(
+            Membership membership,
+            MemberRef member,
+            PackagePlan packagePlan,
+            String contractCode,
+            BranchRef branch
+    ) {
+        return new ActivatedMembershipRef(
+                membership.id(),
+                membership.code(),
+                member.code(),
+                packagePlan.code(),
+                contractCode,
+                branch.code(),
+                membership.effectiveFrom(),
+                membership.effectiveTo()
+        );
+    }
+
+    private static void requirePositiveId(long value, String field) {
+        if (value <= 0) {
+            throw DomainException.validation(field + " must be positive");
+        }
     }
 
     private Membership reload(String code) {

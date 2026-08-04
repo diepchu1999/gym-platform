@@ -51,6 +51,9 @@ ACTIVE -> SUSPENDED
 ACTIVE -> CANCELLED
 ```
 
+`PENDING_PAYMENT -> ACTIVE` is an internal provisioning transition after a valid
+trial or payment. The admin API is not allowed to perform this transition.
+
 ## Contract Status
 
 ```text
@@ -80,6 +83,11 @@ PENDING_PROVIDER_APPROVAL -> REJECTED
 DRAFT -> CANCELLED
 SUBMITTED -> CANCELLED
 ```
+
+`APPROVED` is not yet valid payment. Only the guarded
+`APPROVED -> DISBURSED` action creates a `PAID` `INSTALLMENT` payment and
+activates the contract/membership; it is the sole activation point for this
+flow.
 
 ## Booking Status
 

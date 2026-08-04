@@ -45,6 +45,13 @@ Manage package plans, member membership, contract creation/activation, payment, 
 - CANCELLED
 - SUSPENDED
 
+In Stage A, signing only sets `signed_at` with a guarded update when
+`status='PENDING_SIGNATURE' AND signed_at IS NULL`; the status remains
+`PENDING_SIGNATURE`. `signed_at IS NOT NULL` means **signed and awaiting
+payment**. Stage B moves the contract to `ACTIVE` only after a valid payment.
+`effective_from` and `effective_to` remain `NULL` in Stage A and are populated
+when Stage B activates the contract.
+
 ## Payment Status
 
 - UNPAID
@@ -64,6 +71,11 @@ Manage package plans, member membership, contract creation/activation, payment, 
 - REJECTED
 - CANCELLED
 - DISBURSED
+
+`APPROVED` only confirms provider approval; funds have not reached the gym and
+service must not activate. Only `DISBURSED` is valid payment. The
+`APPROVED -> DISBURSED` action creates a `PAID` `INSTALLMENT` payment and then
+uses the same activation chain as counter and online payment.
 
 ## Suggested Data Fields
 
@@ -122,13 +134,70 @@ Installment Application:
 ## API Suggestions
 
 - `GET /package-plans`
-- `POST /orders/package-purchase`
-- `POST /contracts/{id}/sign`
-- `POST /payments`
-- `POST /payments/callback/{provider}`
-- `POST /installment-applications`
-- `POST /installment-applications/{id}/mark-approved`
-- `POST /installment-applications/{id}/mark-rejected`
+- `POST /api/v1/admin/orders/package-purchase`
+- `GET /api/v1/admin/orders/{orderCode}`
+- `GET /api/v1/admin/orders?branchCode=...`
+- `POST /api/v1/admin/contracts/{contractCode}/sign`
+- `GET /api/v1/admin/contracts/{contractCode}`
+- `POST /api/v1/admin/orders/{orderCode}/payments/counter`
+- `POST /api/v1/admin/orders/{orderCode}/payments/online`
+- `POST /api/v1/payments/callback/{provider}`
+- `POST /api/v1/admin/orders/{orderCode}/installments`
+- `POST /api/v1/admin/installments/{applicationCode}/submit`
+- `POST /api/v1/admin/installments/{applicationCode}/pending-provider-approval`
+- `POST /api/v1/admin/installments/{applicationCode}/approve`
+- `POST /api/v1/admin/installments/{applicationCode}/reject`
+- `POST /api/v1/admin/installments/{applicationCode}/disburse`
+
+## Stage A Implementation Contract: Contract + Order
+
+- One package-purchase request creates `customer_order`, one
+  `customer_order_item`, and `contract` in one transaction. The `payment` module
+  calls the narrow `contract.api.ContractProvisioning` port and never writes the
+  `contract` schema directly.
+- The client only supplies `memberCode`, `branchCode`, `packagePlanCode`, and
+  `quantity=1`. Price, line amount, total, and currency are server-owned
+  snapshots from `membership.package_plan`.
+- Items are batch inserted. The order recalculates
+  `total_amount=SUM(line_amount)` and may transition from `DRAFT` to
+  `PENDING_PAYMENT` only while that total is consistent and a contract is linked.
+- `Idempotency-Key` is required. Its SHA-256 request fingerprint uses the four
+  trimmed business fields, never raw JSON. Same key and fingerprint replays the
+  created order; a different payload returns 409; a partial unique index resolves
+  concurrent requests.
+- PostgreSQL sequence/default expressions generate `CTR-*` and `ORD-*` codes.
+- Package purchase supports only `MONTHLY`, `QUARTERLY`, `YEARLY`, `VIP`, and
+  `STUDENT`. Trial and add-ons use dedicated flows. A `STUDENT` or
+  `is_student_only=true` plan requires a currently approved, unexpired student
+  verification read through `kyc.api`, not the stale `member.is_student` flag.
+- Writes and signing require branch-scoped `PACKAGE_SELL`; detail/search require
+  `ORDER_VIEW`, granted to Super Admin, Operation Manager, Branch Manager,
+  Accountant, Receptionist, and Sales.
+- Stage A does not create payment/membership records or activate contracts. The
+  direct membership bypass is closed in Stage B.
+- TODO(P8 audit): record the actor for order creation and signature confirmation.
+
+## Stage B Implementation Contract: Payment + Activation
+
+- Counter payment, a valid online callback, and a `DISBURSED` installment all
+  call one transaction chain: payment `PAID` -> order `PAID` -> contract
+  `ACTIVE` -> membership `ACTIVE` -> member `ACTIVE`.
+- The contract must have `signed_at`; amount/currency are checked against the DB
+  order snapshot, and neither client nor callback controls the amount.
+- Online callbacks verify HMAC over raw bytes before JSON parsing. Valid replay
+  returns the prior result; unique constraints and guarded SQL make activation
+  exactly once.
+- An installment may be created and disbursed only for a `QUARTERLY`/`YEARLY`
+  plan with `installment_allowed=true`. Every transition is a dedicated guarded
+  action; there is no generic status setter.
+- `INSTALLMENT_CREATE` covers create/submit; `INSTALLMENT_MANAGE` covers pending
+  provider approval, approve/reject, and disburse, always scoped to order branch.
+- `POST /api/v1/admin/memberships` is removed. Admin cannot move a membership
+  from `PENDING_PAYMENT` to `ACTIVE`; only narrow provisioning ports after a
+  valid trial or payment may activate it.
+- Payment, contract, and membership append outbox events through the `messaging`
+  module in the same transaction. This stage only writes `PENDING` outbox rows;
+  there is no relay/Kafka yet.
 
 ## Edge Cases
 

@@ -74,9 +74,11 @@ erDiagram
 | created_at/updated_at | timestamptz | NOT NULL DEFAULT now() (trigger) | |
 
 - ACTIVE sau khi ký + thanh toán hợp lệ (BR-043) — orchestrate ở application.
+- Chặng A: `signed_at IS NOT NULL` trong khi status vẫn `PENDING_SIGNATURE` nghĩa
+  là đã ký và đang chờ thanh toán. `effective_from/effective_to` vẫn `NULL`.
 
 ## `order` + `order_item`
-**order**: id · order_code UNIQUE · member_id FK · branch_id FK · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id FK NULL · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · total_amount NUMERIC(14,2) · currency · coupon_id FK NULL (P8) · created_at/updated_at.
+**order**: id · order_code UNIQUE · member_id FK · branch_id FK · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id FK NULL · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · total_amount NUMERIC(14,2) · currency · coupon_id FK NULL (P8) · idempotency_key NULL · request_fingerprint NULL · created_at/updated_at.
 
 **order_item**: id · order_id FK · item_type CHECK IN ('PACKAGE','PRODUCT','PANTRY','SESSION') · ref_id BIGINT (plan/product) · description · quantity INT CHECK(>0) · unit_price NUMERIC(14,2) · line_amount NUMERIC(14,2) · created_at. (POS nhiều dòng — P7 dùng lại order/order_item, không tạo bảng sale_order riêng.)
 
@@ -120,8 +122,11 @@ id · refund_code UNIQUE · payment_id FK · amount NUMERIC(14,2) CHECK(>=0) · 
 - BR-044: trả góp chỉ QUARTERLY/YEARLY → validate ở application (kiểm `package_plan.installment_allowed`).
 
 ## Race-condition (P3)
+- Tạo order idempotent: unique partial `customer_order(idempotency_key)`;
+  fingerprint là SHA-256 của business fields đã chuẩn hóa. Order và contract được
+  tạo trong cùng transaction.
 - Payment callback idempotent: unique `(provider, provider_transaction_id)` + `idempotency_key`.
 - Kích hoạt contract/membership trong **1 transaction** sau khi payment PAID.
 
 ## Migration dự kiến
-`V008__package_plan.sql` · `V009__contract_membership.sql` · `V010__order_payment.sql` · `V011__installment.sql`.
+`V008__package_plan.sql` · `V009__contract_membership.sql` · `V010__order_payment.sql` · `V011__installment.sql` · `V033__prepare_contract_order.sql`.

@@ -37,6 +37,19 @@ class MembershipReadAdapter implements ReadMembershipPort {
     }
 
     @Override
+    public Optional<Membership> findByContractId(long contractId) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(MembershipSqlPaths.FIND_MEMBERSHIP_BY_CONTRACT_ID),
+                    new MapSqlParameterSource("contractId", contractId),
+                    MembershipRowMappers.MEMBERSHIP
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public List<Membership> listByMemberId(long memberId) {
         return jdbc.query(
                 sql.load(MembershipSqlPaths.LIST_MEMBERSHIPS_BY_MEMBER_ID),

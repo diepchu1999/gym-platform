@@ -4,6 +4,7 @@ import com.gym.kyc.api.KycDirectory;
 import com.gym.kyc.application.port.in.GetKycRequestUseCase;
 import com.gym.kyc.application.port.in.ListMemberKycRequestsUseCase;
 import com.gym.kyc.application.port.out.ReadKycRequestPort;
+import com.gym.kyc.application.port.out.ReadStudentVerificationPort;
 import com.gym.kyc.application.query.GetKycRequestQuery;
 import com.gym.kyc.application.query.ListMemberKycRequestsQuery;
 import com.gym.kyc.application.view.KycRequestDetail;
@@ -14,6 +15,7 @@ import com.gym.shared.error.DomainException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 @Service
@@ -22,15 +24,18 @@ class KycRequestQueryService implements
         ListMemberKycRequestsUseCase,
         KycDirectory {
     private final ReadKycRequestPort readKycRequestPort;
+    private final ReadStudentVerificationPort readStudentVerificationPort;
     private final KycMemberResolver memberResolver;
     private final BranchAuthorizationService authorizationService;
 
     KycRequestQueryService(
             ReadKycRequestPort readKycRequestPort,
+            ReadStudentVerificationPort readStudentVerificationPort,
             KycMemberResolver memberResolver,
             BranchAuthorizationService authorizationService
     ) {
         this.readKycRequestPort = readKycRequestPort;
+        this.readStudentVerificationPort = readStudentVerificationPort;
         this.memberResolver = memberResolver;
         this.authorizationService = authorizationService;
     }
@@ -61,6 +66,12 @@ class KycRequestQueryService implements
     @Transactional(readOnly = true)
     public boolean isKycApproved(long memberId) {
         return readKycRequestPort.existsApprovedByMemberId(memberId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isStudentVerificationApproved(long memberId, OffsetDateTime at) {
+        return readStudentVerificationPort.existsApprovedAt(memberId, at);
     }
 
     private void requireReadPermission(

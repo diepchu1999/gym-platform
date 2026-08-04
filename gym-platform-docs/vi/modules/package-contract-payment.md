@@ -36,11 +36,23 @@ Quản lý các gói, membership của member, tạo/kích hoạt hợp đồng,
 ## Trạng thái Contract
 DRAFT, PENDING_SIGNATURE, ACTIVE, EXPIRED, TERMINATED, CANCELLED, SUSPENDED
 
+Trong Chặng A, ký hợp đồng chỉ set `signed_at` bằng guarded update khi
+`status='PENDING_SIGNATURE' AND signed_at IS NULL`; status vẫn là
+`PENDING_SIGNATURE`. `signed_at IS NOT NULL` có nghĩa **đã ký, đang chờ thanh
+toán**. Chặng B chỉ chuyển contract sang `ACTIVE` sau khi payment hợp lệ.
+`effective_from` và `effective_to` vẫn `NULL` trong Chặng A; Chặng B mới thiết lập
+khi kích hoạt.
+
 ## Trạng thái Payment
 UNPAID, PENDING_PAYMENT, PAID, FAILED, EXPIRED, REFUNDED, PARTIALLY_REFUNDED
 
 ## Trạng thái Installment
 DRAFT, SUBMITTED, PENDING_PROVIDER_APPROVAL, APPROVED, REJECTED, CANCELLED, DISBURSED
+
+`APPROVED` chỉ xác nhận nhà cung cấp đã duyệt hồ sơ; tiền chưa về gym và không
+kích hoạt dịch vụ. Chỉ `DISBURSED` mới được coi là thanh toán hợp lệ. Action
+`APPROVED -> DISBURSED` tạo payment `INSTALLMENT` ở `PAID`, sau đó dùng cùng
+chuỗi kích hoạt với thanh toán tại quầy/online.
 
 ## Trường dữ liệu gợi ý
 
@@ -61,13 +73,66 @@ Installment Application:
 
 ## Gợi ý API
 - `GET /package-plans`
-- `POST /orders/package-purchase`
-- `POST /contracts/{id}/sign`
-- `POST /payments`
-- `POST /payments/callback/{provider}`
-- `POST /installment-applications`
-- `POST /installment-applications/{id}/mark-approved`
-- `POST /installment-applications/{id}/mark-rejected`
+- `POST /api/v1/admin/orders/package-purchase`
+- `GET /api/v1/admin/orders/{orderCode}`
+- `GET /api/v1/admin/orders?branchCode=...`
+- `POST /api/v1/admin/contracts/{contractCode}/sign`
+- `GET /api/v1/admin/contracts/{contractCode}`
+- `POST /api/v1/admin/orders/{orderCode}/payments/counter`
+- `POST /api/v1/admin/orders/{orderCode}/payments/online`
+- `POST /api/v1/payments/callback/{provider}`
+- `POST /api/v1/admin/orders/{orderCode}/installments`
+- `POST /api/v1/admin/installments/{applicationCode}/submit`
+- `POST /api/v1/admin/installments/{applicationCode}/pending-provider-approval`
+- `POST /api/v1/admin/installments/{applicationCode}/approve`
+- `POST /api/v1/admin/installments/{applicationCode}/reject`
+- `POST /api/v1/admin/installments/{applicationCode}/disburse`
+
+## Contract triển khai Chặng A: Contract + Order
+- Một request mua gói tạo `customer_order`, một `customer_order_item` và
+  `contract` trong cùng transaction. Module `payment` gọi cổng hẹp
+  `contract.api.ContractProvisioning`, không ghi trực tiếp schema `contract`.
+- Chỉ nhận `memberCode`, `branchCode`, `packagePlanCode`, `quantity=1`. Giá,
+  `line_amount`, `total_amount` và currency là dữ liệu server-side lấy từ
+  `membership.package_plan`; client không thể quyết định tiền.
+- Items được batch insert. Order được tính lại `total_amount=SUM(line_amount)` và
+  chỉ guarded transition `DRAFT -> PENDING_PAYMENT` khi total còn nhất quán và
+  contract đã được gắn.
+- Header `Idempotency-Key` là bắt buộc. Fingerprint SHA-256 được tạo từ bốn trường
+  nghiệp vụ đã trim: member code, branch code, package-plan code và quantity;
+  không hash raw JSON. Cùng key + cùng fingerprint trả lại order đã tạo, cùng key
+  + payload khác trả 409; unique partial index là chốt cho request concurrent.
+- Code `CTR-*` và `ORD-*` do PostgreSQL sequence/default sinh.
+- Package purchase chỉ hỗ trợ `MONTHLY`, `QUARTERLY`, `YEARLY`, `VIP`, `STUDENT`;
+  `TRIAL` và add-on đi qua luồng riêng. Gói `STUDENT` hoặc `is_student_only=true`
+  yêu cầu student verification `APPROVED` và chưa hết hạn, đọc trực tiếp qua
+  `kyc.api` chứ không tin cờ `member.is_student`.
+- Ghi order/tạo contract/ký dùng `PACKAGE_SELL` tại sale branch. Đọc detail/search
+  dùng `ORDER_VIEW`; grant cho Super Admin, Operation Manager, Branch Manager,
+  Accountant, Receptionist và Sales.
+- Chặng A không tạo payment/membership và không kích hoạt contract. Đường tạo
+  membership trực tiếp đã được đóng ở Chặng B.
+- TODO(P8 audit): ghi actor cho tạo đơn và xác nhận chữ ký.
+
+## Contract triển khai Chặng B: Payment + Kích hoạt
+- Thanh toán tại quầy, callback online hợp lệ và trả góp đã `DISBURSED` cùng gọi
+  một chuỗi transaction: payment `PAID` -> order `PAID` -> contract `ACTIVE` ->
+  membership `ACTIVE` -> member `ACTIVE`.
+- Contract phải có `signed_at`, amount/currency luôn đối chiếu với snapshot của
+  order trong DB; client/callback không quyết định số tiền.
+- Callback online xác thực HMAC trên raw bytes trước khi parse JSON. Replay hợp
+  lệ trả lại kết quả cũ; unique/guarded SQL giữ việc kích hoạt exactly-once.
+- Hồ sơ trả góp chỉ được tạo và giải ngân cho package `QUARTERLY`/`YEARLY` có
+  `installment_allowed=true`. Mỗi transition là action riêng bằng guarded update;
+  không có setter status tổng quát.
+- `INSTALLMENT_CREATE` dùng cho tạo/submit; `INSTALLMENT_MANAGE` dùng cho bước
+  chờ nhà cung cấp, approve/reject và disburse, luôn scope theo branch của order.
+- `POST /api/v1/admin/memberships` đã bị xoá. Admin cũng không thể chuyển
+  membership `PENDING_PAYMENT -> ACTIVE`; chỉ các cổng provisioning hẹp sau trial
+  hoặc payment hợp lệ được phép kích hoạt.
+- Trong cùng transaction, payment/contract/membership ghi event vào module
+  `messaging` qua `OutboxRecorder`. Giai đoạn này chỉ ghi outbox `PENDING`, chưa
+  có relay/Kafka.
 
 ## Edge cases
 - Payment callback đến hai lần.
