@@ -56,6 +56,18 @@ BR-023: No-show does not refund payment/session/quota.
 
 BR-024: If gym cancels due to PT unavailable, room maintenance, class cancellation, or system issue, customer should receive refund/session/quota back.
 
+BR-055: Customers must book at least 30 minutes before the start time, so the branch has time to clean up and prepare.
+
+## Incidents During an Ongoing Session
+
+BR-056: BR-057 to BR-059 apply only once the session HAS STARTED, meaning the customer has checked in. Before that point, gym-side cancellation still follows BR-024.
+
+BR-057: When an ongoing session must stop midway, the default is no refund of money, session, or quota, including when the customer chooses to stop.
+
+BR-058: Full (100%) refund exceptions: (a) serious customer injury caused by staff negligence or poor service; (b) facility failures such as flooding or power outage. The receptionist raises the request, and branch manager approval is mandatory before any refund is issued.
+
+BR-059: If the trainer has an emergency and must leave midway, the customer receives no refund but is reassigned to another available trainer to continue the session on the spot. If no trainer is available, the customer receives compensation equivalent to the session price; the redemption instrument (voucher, loyalty points, or another form) is defined by the gym and will be implemented later. The session is not rescheduled to another day, because the time already trained cannot be undone.
+
 ## Group Class
 
 BR-025: Group class is an add-on service and is sold by number of sessions.

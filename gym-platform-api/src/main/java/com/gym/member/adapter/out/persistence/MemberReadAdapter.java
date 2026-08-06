@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -100,5 +101,17 @@ class MemberReadAdapter implements ReadMemberPort {
         } catch (EmptyResultDataAccessException e) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public List<MemberRef> findRefsByIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(MemberSqlPaths.FIND_MEMBER_REFS_BY_IDS),
+                new MapSqlParameterSource("ids", ids),
+                MemberRowMappers.MEMBER_REF
+        );
     }
 }

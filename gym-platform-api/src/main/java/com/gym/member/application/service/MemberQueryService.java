@@ -18,6 +18,8 @@ import com.gym.shared.validation.Validations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -76,5 +78,17 @@ class MemberQueryService implements GetMemberUseCase, SearchMembersUseCase, Memb
     public Optional<MemberRef> findRefByCode(String code) {
         String normalizedCode = Validations.requireText(code, "code");
         return readMemberPort.findRefByCode(normalizedCode);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MemberRef> findRefsByIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        if (ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw DomainException.validation("member ids must be positive");
+        }
+        return readMemberPort.findRefsByIds(ids);
     }
 }

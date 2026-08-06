@@ -102,16 +102,30 @@ contract/membership; đây là điểm kích hoạt duy nhất của luồng tr�
 ```text
 DRAFT -> PENDING_PAYMENT -> CONFIRMED -> CHECKED_IN -> IN_PROGRESS -> COMPLETED
 CONFIRMED -> WAITING_CUSTOMER_CONFIRMATION -> CHECKED_IN
+CHECKED_IN -> ABORTED
+IN_PROGRESS -> ABORTED
 WAITING_CUSTOMER_CONFIRMATION -> NO_SHOW
 PENDING_PAYMENT -> EXPIRED
+PENDING_PAYMENT -> CANCELLED
 CONFIRMED -> CANCELLED
+WAITING_CUSTOMER_CONFIRMATION -> CANCELLED
 CONFIRMED -> NO_SHOW
-PAID_BOOKING -> REFUNDED
+NO_SHOW -> terminal
+EXPIRED -> terminal
+ABORTED -> terminal
+CANCELLED -> REFUNDED
 ```
 
 Ghi chú:
 - Booking miễn phí/dùng quota có thể bỏ qua PENDING_PAYMENT và vào thẳng CONFIRMED.
 - Booking trả phí nên bắt đầu ở PENDING_PAYMENT và hết hạn nếu không thanh toán trong thời gian giữ chỗ.
+- `WAITING_CUSTOMER_CONFIRMATION` là tùy chọn; scheduler được phép chuyển
+  `CONFIRMED` thẳng sang `NO_SHOW` tại `start_time + 30 phút`.
+- Không cho huỷ sau `CHECKED_IN`. `REFUNDED` chỉ xuất hiện sau khi restoration
+  thực tế hoàn tất; P5 hiện chỉ ghi nhận eligibility.
+- `ABORTED` là buổi đã bắt đầu nhưng phải dừng giữa chừng theo BR-056…059. Khi
+  vào trạng thái này, các resource slot còn hoạt động được nhả trong cùng
+  transaction. Đổi tài nguyên thành công không đổi trạng thái booking.
 
 ## Trạng thái Class Session
 

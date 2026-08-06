@@ -1,0 +1,597 @@
+{
+  "info": {
+    "_postman_id": "b16c7993-42a4-4cb8-b005-000000000005",
+    "name": "Gym Platform - P5 Booking Core",
+    "description": "P5 booking create, read model, resource-overlap race, and expired-hold lazy cleanup. Run folders in order on a local database. For deterministic lazy cleanup, start the app with scheduler delay and initial delay set to 600000ms as documented in postman/README.md. The lazy-cleanup folder contains one manual SQL step because the application intentionally has no test-only endpoint.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "BR-BOOKING" },
+    { "key": "memberACode", "value": "MB-BOOK-A" },
+    { "key": "memberBCode", "value": "MB-BOOK-B" },
+    { "key": "basicStart", "value": "" },
+    { "key": "basicEnd", "value": "" },
+    { "key": "basicBookingCode", "value": "" },
+    { "key": "raceResourceId", "value": "" },
+    { "key": "lazyStart", "value": "" },
+    { "key": "lazyEnd", "value": "" },
+    { "key": "lazyResourceId", "value": "991002" },
+    { "key": "lazyBookingCode", "value": "" },
+    { "key": "replacementBookingCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get token (superadmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.access_token);",
+                  "pm.test('access token returned', () => pm.expect(json.access_token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Seed",
+      "item": [
+        {
+          "name": "Create booking branch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('branch created', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{branchCode}}\",\n  \"name\": \"Booking Test Branch\",\n  \"address\": \"5 Booking Street\",\n  \"district\": \"Q1\",\n  \"city\": \"HCMC\",\n  \"phone\": \"0900000500\",\n  \"open24h\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/branches"
+          }
+        },
+        {
+          "name": "Create member A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('member A created', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{memberACode}}\",\n  \"fullName\": \"Booking Member A\",\n  \"phone\": \"0900000501\",\n  \"email\": \"booking.a@example.com\",\n  \"gender\": \"MALE\",\n  \"dateOfBirth\": \"1995-01-01\",\n  \"homeBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/members"
+          }
+        },
+        {
+          "name": "Create member B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('member B created', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{memberBCode}}\",\n  \"fullName\": \"Booking Member B\",\n  \"phone\": \"0900000502\",\n  \"email\": \"booking.b@example.com\",\n  \"gender\": \"FEMALE\",\n  \"dateOfBirth\": \"1996-02-02\",\n  \"homeBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/members"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Create + detail + search + calendar",
+      "item": [
+        {
+          "name": "Create paid booking",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const start = new Date(Date.now() + 2 * 60 * 60 * 1000);",
+                  "const end = new Date(start.getTime() + 90 * 60 * 1000);",
+                  "pm.collectionVariables.set('basicStart', start.toISOString());",
+                  "pm.collectionVariables.set('basicEnd', end.toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('booking created in PENDING_PAYMENT', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.status).to.eql('PENDING_PAYMENT');",
+                  "  pm.expect(new Date(data.holdExpiresAt).getTime()).to.be.at.most(new Date(data.startTime).getTime());",
+                  "  pm.collectionVariables.set('basicBookingCode', data.bookingCode);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberACode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"bookingType\": \"PT\",\n  \"startTime\": \"{{basicStart}}\",\n  \"endTime\": \"{{basicEnd}}\",\n  \"resources\": [{ \"resourceType\": \"TRAINER\", \"resourceId\": 991000 }]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/bookings"
+          }
+        },
+        {
+          "name": "Get booking detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('detail includes business refs, hold, resources, events', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.memberCode).to.eql(pm.collectionVariables.get('memberACode'));",
+                  "  pm.expect(data.branchCode).to.eql(pm.collectionVariables.get('branchCode'));",
+                  "  pm.expect(data.hold.status).to.eql('HELD');",
+                  "  pm.expect(data.resources).to.have.length(1);",
+                  "  pm.expect(data.events.some(event => event.eventType === 'CREATED')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/bookings/{{basicBookingCode}}"
+          }
+        },
+        {
+          "name": "Search bookings by member and resource",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('paged search uses requested filters', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const page = pm.response.json().data;",
+                  "  pm.expect(page.total).to.be.at.least(1);",
+                  "  pm.expect(page.items.some(item => item.bookingCode === pm.collectionVariables.get('basicBookingCode'))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/bookings?branchCode={{branchCode}}&memberCode={{memberACode}}&resourceType=TRAINER&resourceId=991000&page=1&size=20"
+          }
+        },
+        {
+          "name": "Get branch/resource calendar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('calendar returns overlapping booking', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const items = pm.response.json().data.items;",
+                  "  pm.expect(items.some(item => item.bookingCode === pm.collectionVariables.get('basicBookingCode'))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/bookings/calendar?branchCode={{branchCode}}&fromTime={{basicStart}}&toTime={{basicEnd}}&resourceType=TRAINER&resourceId=991000"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Resource overlap race",
+      "item": [
+        {
+          "name": "Race two members for the same resource",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const start = new Date(Date.now() + 4 * 60 * 60 * 1000);",
+                  "const end = new Date(start.getTime() + 60 * 60 * 1000);",
+                  "const resourceId = 992000000 + Math.floor(Math.random() * 1000000);",
+                  "pm.collectionVariables.set('raceResourceId', String(resourceId));",
+                  "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/bookings');",
+                  "const token = pm.collectionVariables.get('token');",
+                  "const create = memberCode => new Promise((resolve, reject) => {",
+                  "  pm.sendRequest({",
+                  "    url, method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({",
+                  "      memberCode, branchCode: pm.collectionVariables.get('branchCode'),",
+                  "      bookingType: 'PRIVATE_ROOM', startTime: start.toISOString(), endTime: end.toISOString(),",
+                  "      resources: [{ resourceType: 'PRIVATE_ROOM', resourceId }]",
+                  "    }) }",
+                  "  }, (error, response) => error ? reject(error) : resolve(response));",
+                  "});",
+                  "Promise.all([",
+                  "  create(pm.collectionVariables.get('memberACode')),",
+                  "  create(pm.collectionVariables.get('memberBCode'))",
+                  "]).then(responses => {",
+                  "  pm.test('exactly one succeeds and one loses the DB race', () => {",
+                  "    const codes = responses.map(response => response.code).sort();",
+                  "    pm.expect(codes).to.eql([200, 409]);",
+                  "    const conflict = responses.find(response => response.code === 409).json();",
+                  "    pm.expect(conflict.message).to.eql('Booking resource is already reserved for this period');",
+                  "  });",
+                  "}).catch(error => pm.test('race requests completed', () => { throw error; }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "The health request is only a host for a test script that dispatches two concurrent booking requests. Different members ensure the losing 409 is ex_resource_overlap, not ex_member_overlap."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Expired hold lazy cleanup",
+      "item": [
+        {
+          "name": "Create booking that will be expired manually",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const start = new Date(Date.now() + 6 * 60 * 60 * 1000);",
+                  "const end = new Date(start.getTime() + 60 * 60 * 1000);",
+                  "pm.collectionVariables.set('lazyStart', start.toISOString());",
+                  "pm.collectionVariables.set('lazyEnd', end.toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('initial hold created', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('lazyBookingCode', pm.response.json().data.bookingCode);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberACode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"bookingType\": \"PRIVATE_ROOM\",\n  \"startTime\": \"{{lazyStart}}\",\n  \"endTime\": \"{{lazyEnd}}\",\n  \"resources\": [{ \"resourceType\": \"PRIVATE_ROOM\", \"resourceId\": {{lazyResourceId}} }]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/bookings"
+          }
+        },
+        {
+          "name": "STOP - expire hold with local SQL, then continue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/bookings/{{lazyBookingCode}}",
+            "description": "After this request, run the SQL command documented in postman/README.md. It changes only the test hold expires_at; do not add a test-only API. Continue only after SQL reports UPDATE 1."
+          }
+        },
+        {
+          "name": "Create replacement - lazy cleanup must release old slot",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('replacement succeeds after lazy cleanup', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('replacementBookingCode', pm.response.json().data.bookingCode);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberBCode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"bookingType\": \"PRIVATE_ROOM\",\n  \"startTime\": \"{{lazyStart}}\",\n  \"endTime\": \"{{lazyEnd}}\",\n  \"resources\": [{ \"resourceType\": \"PRIVATE_ROOM\", \"resourceId\": {{lazyResourceId}} }]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/bookings"
+          }
+        },
+        {
+          "name": "Verify old booking expired and slot released",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('lazy cleanup preserved released slot history', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.status).to.eql('EXPIRED');",
+                  "  pm.expect(data.hold.status).to.eql('RELEASED');",
+                  "  pm.expect(data.resources[0].releasedAt).to.not.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/bookings/{{lazyBookingCode}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Ongoing-session interruption",
+      "description": "Run postman/fixtures/booking_interruption.sql immediately before this folder. It creates independent IN_PROGRESS bookings for every policy row.",
+      "item": [
+        {
+          "name": "Staff negligence injury - refund pending approval",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('injury interruption awaits refund approval', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const data = pm.response.json().data;",
+                "  pm.expect(data.status).to.eql('ABORTED');",
+                "  pm.expect(data.resolution).to.eql('REFUND_PENDING');",
+                "  pm.expect(data.approvalStatus).to.eql('PENDING_APPROVAL');",
+                "  pm.expect(data.refundEligible).to.eql(true);",
+                "});"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"STAFF_NEGLIGENCE_SERIOUS_INJURY\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-INJURY/interrupt"
+          }
+        },
+        {
+          "name": "Facility incident - refund pending approval",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('facility interruption awaits refund approval', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const data = pm.response.json().data;",
+                "  pm.expect(data.status).to.eql('ABORTED');",
+                "  pm.expect(data.resolution).to.eql('REFUND_PENDING');",
+                "  pm.expect(data.approvalStatus).to.eql('PENDING_APPROVAL');",
+                "  pm.expect(data.refundEligible).to.eql(true);",
+                "});"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"FACILITY_INCIDENT\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-FACILITY/interrupt"
+          }
+        },
+        {
+          "name": "Trainer emergency without replacement - compensation pending",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('trainer emergency records compensation only', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const data = pm.response.json().data;",
+                "  pm.expect(data.status).to.eql('ABORTED');",
+                "  pm.expect(data.resolution).to.eql('COMPENSATION_PENDING');",
+                "  pm.expect(data.approvalStatus).to.eql('NOT_REQUIRED');",
+                "  pm.expect(data.refundEligible).to.eql(false);",
+                "});"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"TRAINER_EMERGENCY\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-TRAINER/interrupt"
+          }
+        },
+        {
+          "name": "Customer stops session - no restoration",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('customer-requested stop has no restoration', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const data = pm.response.json().data;",
+                "  pm.expect(data.status).to.eql('ABORTED');",
+                "  pm.expect(data.resolution).to.eql('NONE');",
+                "  pm.expect(data.restorationEligible).to.eql(false);",
+                "});"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"CUSTOMER_REQUEST\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-CUSTOMER/interrupt"
+          }
+        },
+        {
+          "name": "Other interruption - no restoration",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('other stop has no restoration', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const data = pm.response.json().data;",
+                "  pm.expect(data.status).to.eql('ABORTED');",
+                "  pm.expect(data.resolution).to.eql('NONE');",
+                "  pm.expect(data.refundEligible).to.eql(false);",
+                "});"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"OTHER\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-OTHER/interrupt"
+          }
+        },
+        {
+          "name": "Reassign to busy trainer - must return 409",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('busy replacement is rejected by resource overlap', () => {",
+                "  pm.response.to.have.status(409);",
+                "  pm.expect(pm.response.json().message).to.eql('Replacement booking resource is already reserved for the remaining period');",
+                "});"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"TRAINER_EMERGENCY\",\n  \"resourceType\": \"TRAINER\",\n  \"currentResourceId\": 992105,\n  \"replacementResourceId\": 992106\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-REASSIGN/reassign-resource"
+          }
+        },
+        {
+          "name": "Reassign to available trainer - booking continues",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('available replacement keeps booking in progress', () => {",
+                "  pm.response.to.have.status(200);",
+                "  const data = pm.response.json().data;",
+                "  pm.expect(data.status).to.eql('IN_PROGRESS');",
+                "  pm.expect(data.resolution).to.eql('RESOURCE_REASSIGNED');",
+                "  pm.expect(data.previousResource.resourceId).to.eql(992105);",
+                "  pm.expect(data.replacementResource.resourceId).to.eql(992107);",
+                "});"
+              ]
+            }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"TRAINER_EMERGENCY\",\n  \"resourceType\": \"TRAINER\",\n  \"currentResourceId\": 992105,\n  \"replacementResourceId\": 992107\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-REASSIGN/reassign-resource"
+          }
+        }
+      ]
+    }
+  ]
+}
