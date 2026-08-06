@@ -59,6 +59,18 @@ BR-023: No-show không hoàn tiền/buổi/quota.
 
 BR-024: Nếu gym hủy do PT bận, phòng bảo trì, lớp bị hủy, hoặc sự cố hệ thống, khách được hoàn tiền/buổi/quota.
 
+BR-055: Khách phải đặt lịch trước ít nhất 30 phút so với giờ bắt đầu, để chi nhánh kịp dọn dẹp và chuẩn bị.
+
+## Sự cố khi buổi tập đang diễn ra
+
+BR-056: Các quy tắc BR-057 đến BR-059 chỉ áp dụng khi buổi tập ĐÃ BẮT ĐẦU, tức khách đã check-in. Trước thời điểm đó, việc gym hủy vẫn theo BR-024.
+
+BR-057: Khi buổi tập đang diễn ra phải dừng giữa chừng, mặc định không hoàn tiền, buổi hay quota, kể cả khi khách chủ động dừng.
+
+BR-058: Ngoại lệ được hoàn 100%: (a) khách chấn thương nặng do nhân viên thiếu trách nhiệm hoặc phục vụ không tốt; (b) sự cố cơ sở vật chất như ngập nước hoặc mất điện. Lễ tân lập đề nghị và bắt buộc có quản lý chi nhánh duyệt trước khi hoàn.
+
+BR-059: Nếu PT có việc đột xuất phải nghỉ giữa buổi, khách không được hoàn tiền mà được đổi sang PT khác đang rảnh để tập tiếp ngay tại chỗ. Nếu không có PT nào rảnh, khách nhận một khoản bù đắp tương đương giá buổi tập; hình thức quy đổi (voucher, điểm tích lũy hoặc hình thức khác) do gym quy định và sẽ triển khai sau. Không dời buổi sang ngày khác vì phần thời gian đã tập không thể hoàn tác.
+
 ## Group Class
 
 BR-025: Group class là dịch vụ bổ sung và bán theo số buổi.

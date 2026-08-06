@@ -94,16 +94,30 @@ flow.
 ```text
 DRAFT -> PENDING_PAYMENT -> CONFIRMED -> CHECKED_IN -> IN_PROGRESS -> COMPLETED
 CONFIRMED -> WAITING_CUSTOMER_CONFIRMATION -> CHECKED_IN
+CHECKED_IN -> ABORTED
+IN_PROGRESS -> ABORTED
 WAITING_CUSTOMER_CONFIRMATION -> NO_SHOW
 PENDING_PAYMENT -> EXPIRED
+PENDING_PAYMENT -> CANCELLED
 CONFIRMED -> CANCELLED
+WAITING_CUSTOMER_CONFIRMATION -> CANCELLED
 CONFIRMED -> NO_SHOW
-PAID_BOOKING -> REFUNDED
+NO_SHOW -> terminal
+EXPIRED -> terminal
+ABORTED -> terminal
+CANCELLED -> REFUNDED
 ```
 
 Notes:
 - Free/quota bookings can skip PENDING_PAYMENT and go directly to CONFIRMED.
 - Paid bookings should start as PENDING_PAYMENT and expire if not paid within hold time.
+- `WAITING_CUSTOMER_CONFIRMATION` is optional; the scheduler may move
+  `CONFIRMED` directly to `NO_SHOW` at `start_time + 30 minutes`.
+- Cancellation is not allowed after `CHECKED_IN`. `REFUNDED` appears only after
+  restoration actually completes; P5 currently records eligibility only.
+- `ABORTED` represents a service that started and then stopped under BR-056…059.
+  Entering this state releases all active resource slots in the same
+  transaction. A successful resource reassignment does not change booking status.
 
 ## Class Session Status
 

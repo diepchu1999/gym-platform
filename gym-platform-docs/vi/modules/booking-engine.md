@@ -20,6 +20,9 @@ Cung cấp logic booking dùng chung cho PT, group class, private room và massa
 - Hủy trong vòng 10 giờ không hoàn, trừ khi do phía gym.
 - Nếu khách không đến, CSKH gọi và giữ chỗ tối đa 30 phút.
 - Sau 30 phút không đến, booking chuyển NO_SHOW.
+- Khách phải đặt trước ít nhất 30 phút so với giờ bắt đầu (BR-055).
+- Buổi đã check-in mà dừng giữa chừng tuân theo BR-056…059; mặc định không hoàn,
+  hai ngoại lệ hoàn 100% phải chờ quản lý chi nhánh duyệt.
 
 ## Trạng thái chung
 - DRAFT
@@ -29,6 +32,7 @@ Cung cấp logic booking dùng chung cho PT, group class, private room và massa
 - CHECKED_IN
 - IN_PROGRESS
 - COMPLETED
+- ABORTED
 - CANCELLED
 - NO_SHOW
 - EXPIRED
@@ -45,14 +49,76 @@ Booking Hold:
 Booking Event:
 - id, booking_id, event_type, actor_id, note, created_at
 
-## Gợi ý API
-- `POST /bookings`
-- `GET /bookings/{id}`
-- `POST /bookings/{id}/cancel`
-- `POST /bookings/{id}/check-in`
-- `POST /bookings/{id}/start`
-- `POST /bookings/{id}/complete`
-- `POST /bookings/{id}/mark-no-show`
+Resource Slot:
+- `released_at IS NULL` nghĩa là tài nguyên vẫn đang được giữ.
+- `CANCELLED`, `NO_SHOW`, `EXPIRED`, `ABORTED` đặt `released_at` thay vì xoá dòng, để vừa
+  nhả tài nguyên vừa giữ lịch sử có cấu trúc.
+
+Booking Interruption:
+- Là nhật ký nhiều dòng theo booking, không giới hạn một interruption mỗi buổi.
+- Lưu reason, resolution, approval status, restoration eligibility, tài nguyên
+  cũ/mới và nhân viên ghi nhận.
+- `approval_status` khai sẵn `NOT_REQUIRED`, `PENDING_APPROVAL`, `APPROVED`,
+  `REJECTED`; P5 chỉ tạo hai trạng thái đầu và chưa thực thi duyệt/hoàn tiền.
+
+## Hold chờ thanh toán
+- Thời lượng server-side: `BOOKING_PAYMENT_HOLD_DURATION=PT15M`; client không
+  được truyền hoặc override.
+- `expires_at = min(now + holdDuration, start_time)`: hold tuyệt đối không sống
+  quá giờ bắt đầu của booking. Booking đặt sát giờ có hold rất ngắn và có thể
+  hết hạn trước khi thanh toán; đây là hành vi đúng, không kéo dài hold qua
+  `start_time`.
+- `BOOKING_MIN_LEAD_TIME=PT30M` thực thi luật nghiệp vụ BR-055: khách phải đặt
+  trước ít nhất 30 phút. Giá trị do server quản lý; client không được override.
+- Scheduler batch dùng `FOR UPDATE SKIP LOCKED`; create flow cũng lazy-release
+  hold hết hạn đang chặn đúng tài nguyên trước khi insert slot mới.
+
+## Lifecycle và restoration
+- `WAITING_CUSTOMER_CONFIRMATION` là bước tùy chọn. `CONFIRMED` có thể chuyển
+  thẳng `NO_SHOW` khi đạt `start_time + 30 phút`.
+- `CANCELLED`, `NO_SHOW`, `EXPIRED`, `ABORTED` release slot trong cùng transaction và ghi
+  `booking_event`.
+- Huỷ chỉ tính và ghi nhận `restorationEligible`, `refundEligible`,
+  `quotaRestorationEligible` vào outbox. P5 chưa thực thi hoàn tiền/quota.
+- `CHECKED_IN`/`IN_PROGRESS -> ABORTED` chỉ ghi nhận resolution và eligibility;
+  không hoàn tiền/quota và không phát bù đắp trong P5.
+- Chấn thương nặng do lỗi nhân viên và sự cố cơ sở vật chất tạo
+  `REFUND_PENDING/PENDING_APPROVAL`. PT bận mà không có người thay tạo
+  `COMPENSATION_PENDING/NOT_REQUIRED`; khách tự dừng/lý do khác tạo `NONE`.
+- Đổi tài nguyên do `TRAINER_EMERGENCY` nhả slot cũ và cấp slot mới cho
+  `[now, end_time)` trong cùng transaction. Booking giữ nguyên trạng thái và
+  interruption ghi `RESOURCE_REASSIGNED`; `ex_resource_overlap` trả 409 khi tài
+  nguyên mới đang bận.
+
+## Read model
+- Detail trả booking, hold, resource slots và timeline event; không trả internal
+  member/branch ID.
+- Search dùng offset pagination và `count(*) OVER()`; hỗ trợ lọc theo branch,
+  member, loại booking, trạng thái, khoảng thời gian và tài nguyên.
+- Calendar bắt buộc `fromTime`/`toTime`, chọn các booking giao với khoảng
+  `[fromTime, toTime)` và hỗ trợ cùng bộ lọc nghiệp vụ.
+- Cả ba API đọc đều yêu cầu `BOOKING_VIEW` tại branch. Member refs và resource
+  slots được load theo batch để tránh N+1.
+
+## API
+- `POST /api/v1/admin/bookings`: staff tạo booking trả phí ở
+  `PENDING_PAYMENT`; request không được tự khai payment/quota/status.
+- `GROUP_CLASS` không đi qua endpoint generic vì capacity và tài nguyên lớp do
+  module group-class sở hữu.
+- Booking quota/free và xác nhận sau payment chỉ đi qua cổng hẹp
+  `booking.api.BookingProvisioning` sau khi module gọi đã chốt entitlement.
+- `GET /api/v1/admin/bookings/{bookingCode}`
+- `GET /api/v1/admin/bookings?branchCode=...&page=1&size=20`
+- `GET /api/v1/admin/bookings/calendar?branchCode=...&fromTime=...&toTime=...`
+- `POST /api/v1/admin/bookings/{bookingCode}/cancel-member-request`
+- `POST /api/v1/admin/bookings/{bookingCode}/cancel-by-gym`
+- `POST /api/v1/admin/bookings/{bookingCode}/check-in`
+- `POST /api/v1/admin/bookings/{bookingCode}/wait-customer-confirmation`
+- `POST /api/v1/admin/bookings/{bookingCode}/start`
+- `POST /api/v1/admin/bookings/{bookingCode}/complete`
+- `POST /api/v1/admin/bookings/{bookingCode}/mark-no-show`
+- `POST /api/v1/admin/bookings/{bookingCode}/interrupt`
+- `POST /api/v1/admin/bookings/{bookingCode}/reassign-resource`
 
 ## Race Conditions
 - Hai member đặt slot lớp cuối cùng.
@@ -68,3 +134,11 @@ Booking Event:
 - Hủy trong 10 giờ không hoàn.
 - No-show sau 30 phút.
 - Hết hạn booking hold chưa thanh toán.
+
+P5 chưa nối payment nên booking tạo từ endpoint generic sẽ hết hold và chuyển
+`EXPIRED`. Lifecycle `CONFIRMED` được smoke test bằng SQL fixture; không có action
+staff-confirm chỉ để phục vụ test.
+
+Booking creation ghi `BookingCreated` vào transactional outbox. Các transition
+`CONFIRMED`, `CANCELLED`, `NO_SHOW`, `EXPIRED`, `ABORTED` và đổi tài nguyên cũng
+ghi event/outbox tương ứng; P5 chưa có relay/Kafka publisher.

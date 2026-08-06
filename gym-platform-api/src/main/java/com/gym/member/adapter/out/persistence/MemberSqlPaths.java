@@ -6,6 +6,7 @@ final class MemberSqlPaths {
     static final String EXISTS_MEMBER_BY_ID = "sql/member/exists_member_by_id.sql";
     static final String FIND_MEMBER_REF_BY_CODE = "sql/member/find_member_ref_by_code.sql";
     static final String FIND_MEMBER_REF_BY_ID = "sql/member/find_member_ref_by_id.sql";
+    static final String FIND_MEMBER_REFS_BY_IDS = "sql/member/find_member_refs_by_ids.sql";
     static final String INSERT_MEMBER = "sql/member/insert_member.sql";
     static final String UPDATE_MEMBER_PROFILE = "sql/member/update_member_profile.sql";
     static final String UPDATE_MEMBER_STATUS_BY_CODE = "sql/member/update_member_status_by_code.sql";

@@ -112,3 +112,88 @@ token đăng nhập phải có `CHECKIN_SUPPORT` tại chi nhánh đó.
    `disburse` mới tạo payment `INSTALLMENT/PAID` và kích hoạt package.
 4. Các idempotency key và business code seed là cố định để dễ đọc. Muốn chạy lại
    một giao dịch mới trên cùng DB, đổi code seed và toàn bộ key `p3-b-*`.
+
+## Booking lifecycle SQL fixture
+
+P5 chưa nối booking với order/payment, vì vậy không có action staff-confirm để
+đưa booking tới `CONFIRMED`. Trước khi smoke test các action lifecycle, chạy
+fixture local-only:
+
+```bash
+docker exec -i gym-platform-postgres \
+  psql -U gym -d gym_platform \
+  < gym-platform-api/postman/fixtures/booking_lifecycle.sql
+```
+
+Fixture chọn một member `ACTIVE` và branch active hiện có, rồi tạo bốn booking:
+
+- `BKG-LIFECYCLE-FIXTURE`: check-in → start → complete.
+- `BKG-NOSHOW-FIXTURE`: đã qua deadline 30 phút, dùng để mark no-show.
+- `BKG-CANCEL-FIXTURE`: cách giờ bắt đầu 11 tiếng, dùng để kiểm eligibility.
+- `BKG-HOLD-FIXTURE`: hold đã hết hạn, dùng để kiểm lazy cleanup/scheduler.
+
+Đây chỉ là fixture smoke test, không phải API nghiệp vụ và không được dùng trong
+production. Booking thật chỉ tới `CONFIRMED` qua `booking.api.BookingProvisioning`
+sau entitlement hoặc payment hợp lệ.
+
+## Chạy Booking Core P5
+
+1. Import `gym-booking.postman_collection.json`, chạy folder `0` → `5` theo thứ
+   tự. Folder seed dành cho DB chưa có `BR-BOOKING`, `MB-BOOK-A`, `MB-BOOK-B`;
+   khi chạy lại thì bỏ qua seed hoặc dọn đúng các code test này trước.
+   Để folder lazy-cleanup chứng minh đúng request mới thực hiện cleanup thay vì
+   scheduler chạy chen vào, khởi động app local với:
+
+   ```bash
+   export BOOKING_LIFECYCLE_SCHEDULER_DELAY_MS=600000
+   export BOOKING_LIFECYCLE_SCHEDULER_INITIAL_DELAY_MS=600000
+   ```
+2. Folder `2` kiểm create, detail, search phân trang và calendar. Search/calendar
+   luôn truyền `branchCode`; backend gate bằng `BOOKING_VIEW` tại branch đó.
+3. Folder `3` dùng `pm.sendRequest` phát đồng thời hai request của hai member
+   khác nhau vào cùng resource/khung giờ. Kết quả bắt buộc: đúng một `200`, một
+   `409`, message `Booking resource is already reserved for this period`. Hai
+   member khác nhau bảo đảm conflict là `ex_resource_overlap`, không phải
+   `ex_member_overlap`.
+4. Trong folder `4`, sau request `STOP - expire hold with local SQL`, chạy:
+
+   ```bash
+   docker exec gym-platform-postgres psql -U gym -d gym_platform -v ON_ERROR_STOP=1 -c "
+   UPDATE booking.booking_hold
+   SET expires_at = now() - interval '1 second'
+   WHERE id = (
+       SELECT hold_row.id
+       FROM booking.booking_hold hold_row
+       JOIN booking.booking booking_row ON booking_row.id = hold_row.booking_id
+       JOIN booking.booking_resource_slot slot ON slot.booking_id = booking_row.id
+       JOIN branch.branch_branch branch_row ON branch_row.id = booking_row.branch_id
+       WHERE branch_row.code = 'BR-BOOKING'
+         AND slot.resource_type = 'PRIVATE_ROOM'
+         AND slot.resource_id = 991002
+         AND booking_row.status = 'PENDING_PAYMENT'
+         AND hold_row.status = 'HELD'
+       ORDER BY booking_row.created_at DESC
+       LIMIT 1
+   );"
+   ```
+
+   Chỉ tiếp tục khi lệnh trả `UPDATE 1`. Request replacement phải thành công;
+   request detail cuối phải thấy booking cũ `EXPIRED`, hold `RELEASED`, và
+   resource slot vẫn còn nhưng có `releasedAt`. Đây là fixture local-only để ép
+   thời gian; không thêm endpoint test-only vào application.
+5. Trước folder `5`, nạp fixture interruption:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < postman/fixtures/booking_interruption.sql
+   ```
+
+   Fixture tạo các booking `IN_PROGRESS` độc lập cho toàn bộ ma trận BR-057…059.
+   Folder kiểm hai lý do `REFUND_PENDING/PENDING_APPROVAL`, trainer không có
+   người thay, khách tự dừng, lý do khác, và hai nhánh đổi tài nguyên. Request
+   đổi sang trainer `992106` phải trả `409`; request kế tiếp đổi sang `992107`
+   phải giữ booking ở `IN_PROGRESS`. Chạy lại fixture trước khi chạy lại folder
+   vì `ABORTED` là terminal.
+
+Booking mới phải cách thời điểm hiện tại ít nhất 30 phút theo BR-055. App dùng
+`BOOKING_MIN_LEAD_TIME=PT30M` mặc định; Postman đặt lịch xa hơn mốc này.

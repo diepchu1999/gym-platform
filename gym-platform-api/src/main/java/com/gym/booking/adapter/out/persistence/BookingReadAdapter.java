@@ -1,0 +1,175 @@
+package com.gym.booking.adapter.out.persistence;
+
+import com.gym.booking.application.port.out.ReadBookingPort;
+import com.gym.booking.domain.Booking;
+import com.gym.booking.domain.BookingResourceType;
+import com.gym.booking.domain.BookingStatus;
+import com.gym.booking.domain.BookingType;
+import com.gym.shared.api.PageResponse;
+import com.gym.shared.persistence.Rows;
+import com.gym.shared.sql.SqlLoader;
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+import java.sql.Types;
+import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+class BookingReadAdapter implements ReadBookingPort {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final SqlLoader sql;
+
+    BookingReadAdapter(NamedParameterJdbcTemplate jdbc, SqlLoader sql) {
+        this.jdbc = jdbc;
+        this.sql = sql;
+    }
+
+    @Override
+    public Optional<Booking> findByCode(String bookingCode) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BookingSqlPaths.FIND_BY_CODE),
+                    new MapSqlParameterSource("bookingCode", bookingCode),
+                    BookingRowMappers.BOOKING
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<BookingDetailSource> findDetailByCode(String bookingCode) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BookingSqlPaths.FIND_DETAIL_BY_CODE),
+                    new MapSqlParameterSource("bookingCode", bookingCode),
+                    BookingRowMappers.BOOKING_DETAIL
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public PageResponse<BookingListSource> search(SearchCriteria criteria) {
+        List<SearchRow> rows = jdbc.query(
+                sql.load(BookingSqlPaths.SEARCH),
+                listParameters(
+                        criteria.branchId(),
+                        criteria.memberId(),
+                        criteria.bookingType(),
+                        criteria.status(),
+                        criteria.fromTime(),
+                        criteria.toTime(),
+                        criteria.resourceType(),
+                        criteria.resourceId()
+                )
+                        .addValue("size", criteria.size(), Types.INTEGER)
+                        .addValue(
+                                "offset",
+                                (long) criteria.pageIndex() * criteria.size(),
+                                Types.BIGINT
+                        ),
+                (rs, rowNum) -> new SearchRow(
+                        BookingRowMappers.BOOKING_LIST.mapRow(rs, rowNum),
+                        Rows.longValue(rs, "total_count")
+                )
+        );
+        long total = rows.isEmpty() ? 0 : rows.getFirst().total();
+        return PageResponse.ofPageIndex(
+                rows.stream().map(SearchRow::booking).toList(),
+                total,
+                criteria.pageIndex(),
+                criteria.size()
+        );
+    }
+
+    @Override
+    public List<BookingListSource> calendar(CalendarCriteria criteria) {
+        return jdbc.query(
+                sql.load(BookingSqlPaths.CALENDAR),
+                listParameters(
+                        criteria.branchId(),
+                        criteria.memberId(),
+                        criteria.bookingType(),
+                        criteria.status(),
+                        criteria.fromTime(),
+                        criteria.toTime(),
+                        criteria.resourceType(),
+                        criteria.resourceId()
+                ),
+                BookingRowMappers.BOOKING_LIST
+        );
+    }
+
+    @Override
+    public List<ResourceSlotSource> listResourceSlots(Collection<Long> bookingIds) {
+        if (bookingIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(BookingSqlPaths.LIST_RESOURCE_SLOTS),
+                new MapSqlParameterSource("bookingIds", bookingIds),
+                BookingRowMappers.RESOURCE_SLOT
+        );
+    }
+
+    @Override
+    public Optional<HoldSource> findHold(long bookingId) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BookingSqlPaths.FIND_HOLD),
+                    new MapSqlParameterSource("bookingId", bookingId),
+                    BookingRowMappers.HOLD
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public List<EventSource> listEvents(long bookingId) {
+        return jdbc.query(
+                sql.load(BookingSqlPaths.LIST_EVENTS),
+                new MapSqlParameterSource("bookingId", bookingId),
+                BookingRowMappers.EVENT
+        );
+    }
+
+    private static MapSqlParameterSource listParameters(
+            long branchId,
+            Long memberId,
+            BookingType bookingType,
+            BookingStatus status,
+            OffsetDateTime fromTime,
+            OffsetDateTime toTime,
+            BookingResourceType resourceType,
+            Long resourceId
+    ) {
+        return new MapSqlParameterSource()
+                .addValue("branchId", branchId, Types.BIGINT)
+                .addValue("memberId", memberId, Types.BIGINT)
+                .addValue(
+                        "bookingType",
+                        bookingType == null ? null : bookingType.name(),
+                        Types.VARCHAR
+                )
+                .addValue("status", status == null ? null : status.name(), Types.VARCHAR)
+                .addValue("fromTime", fromTime, Types.TIMESTAMP_WITH_TIMEZONE)
+                .addValue("toTime", toTime, Types.TIMESTAMP_WITH_TIMEZONE)
+                .addValue(
+                        "resourceType",
+                        resourceType == null ? null : resourceType.name(),
+                        Types.VARCHAR
+                )
+                .addValue("resourceId", resourceId, Types.BIGINT);
+    }
+
+    private record SearchRow(BookingListSource booking, long total) {
+    }
+}

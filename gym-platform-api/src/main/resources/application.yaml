@@ -47,6 +47,14 @@ payment:
       # Empty means MOCK is unavailable. The real secret must only come from env.
       secret: ${PAYMENT_PROVIDER_MOCK_SECRET:}
 
+booking:
+  payment-hold-duration: ${BOOKING_PAYMENT_HOLD_DURATION:PT15M}
+  minimum-lead-time: ${BOOKING_MIN_LEAD_TIME:PT30M}
+  lifecycle:
+    batch-size: ${BOOKING_LIFECYCLE_BATCH_SIZE:100}
+    scheduler-delay-ms: ${BOOKING_LIFECYCLE_SCHEDULER_DELAY_MS:30000}
+    scheduler-initial-delay-ms: ${BOOKING_LIFECYCLE_SCHEDULER_INITIAL_DELAY_MS:30000}
+
 # Observability: Actuator + Prometheus + tracing (Zipkin)
 management:
   endpoints:
