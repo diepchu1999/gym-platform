@@ -4,21 +4,19 @@
 # Build stage
 # ----------------------------
 # Build directly on ARM VM or via GitHub Actions buildx linux/arm64.
-# Eclipse Temurin publishes multi-arch images, including arm64.
-FROM eclipse-temurin:26-jdk AS build
+# The Maven image avoids downloading the Maven distribution during every build.
+FROM maven:3.9.16-eclipse-temurin-26 AS build
 
 WORKDIR /workspace
 
-COPY mvnw .
-COPY .mvn .mvn
 COPY pom.xml .
-
-RUN chmod +x ./mvnw
-RUN ./mvnw -q -B -DskipTests dependency:go-offline
 
 COPY src src
 
-RUN ./mvnw -q -B -DskipTests package
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B --no-transfer-progress \
+        -Dmaven.wagon.http.retryHandler.count=5 \
+        -DskipTests package
 RUN java -Djarmode=tools -jar target/*.jar extract --layers --destination target/extracted
 
 
