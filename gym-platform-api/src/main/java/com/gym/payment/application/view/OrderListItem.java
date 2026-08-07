@@ -12,6 +12,7 @@ public record OrderListItem(
         String branchName,
         String packagePlanCode,
         String packagePlanName,
+        String privateRoomBookingCode,
         String contractCode,
         String status,
         BigDecimal totalAmount,

@@ -46,7 +46,7 @@ final class CustomerOrderRowMappers {
                     OrderType.valueOf(Rows.string(rs, "order_type")),
                     Rows.longValue(rs, "member_id"),
                     Rows.longValue(rs, "branch_id"),
-                    Rows.longValue(rs, "package_plan_id"),
+                    Rows.longValue(rs, "item_reference_id"),
                     Rows.longOrNull(rs, "contract_id"),
                     OrderStatus.valueOf(Rows.string(rs, "status")),
                     Rows.bigDecimal(rs, "total_amount"),

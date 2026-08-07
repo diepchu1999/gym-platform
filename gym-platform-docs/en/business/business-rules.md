@@ -104,6 +104,10 @@ BR-037: Each private room has branch, room status, availability, and booking sch
 
 BR-038: Private room cannot be booked while under maintenance, closed, cleaning, or already booked.
 
+BR-061: A VIP member with insufficient monthly private-room quota may still book a room. The system consumes all remaining quota minutes for the booking month and charges only for the excess time at the room's hourly rate. If that charge is not paid within the hold period, the booking expires and all held quota minutes are returned to the member.
+
+BR-062: A non-VIP member may book a private room by paying for the full usage duration at the room's hourly rate; no private-room quota is allocated or consumed.
+
 ## Massage
 
 BR-039: Massage service is available to VIP members with 3 free sessions per week.

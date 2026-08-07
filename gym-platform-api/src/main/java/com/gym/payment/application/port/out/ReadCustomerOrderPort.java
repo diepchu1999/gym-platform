@@ -36,7 +36,7 @@ public interface ReadCustomerOrderPort {
             OrderType orderType,
             long memberId,
             long branchId,
-            long packagePlanId,
+            long itemReferenceId,
             Long contractId,
             OrderStatus status,
             BigDecimal totalAmount,

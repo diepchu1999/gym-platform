@@ -9,15 +9,18 @@ class OrderPaymentPreparationService {
     private final PackagePaymentPreparationService packagePreparation;
     private final ClassPassPaymentPreparationService classPassPreparation;
     private final PtSessionPaymentPreparationService ptSessionPreparation;
+    private final PrivateRoomPaymentPreparationService privateRoomPreparation;
 
     OrderPaymentPreparationService(
             PackagePaymentPreparationService packagePreparation,
             ClassPassPaymentPreparationService classPassPreparation,
-            PtSessionPaymentPreparationService ptSessionPreparation
+            PtSessionPaymentPreparationService ptSessionPreparation,
+            PrivateRoomPaymentPreparationService privateRoomPreparation
     ) {
         this.packagePreparation = packagePreparation;
         this.classPassPreparation = classPassPreparation;
         this.ptSessionPreparation = ptSessionPreparation;
+        this.privateRoomPreparation = privateRoomPreparation;
     }
 
     PreparedOrderPayment prepare(CustomerOrder order) {
@@ -25,6 +28,7 @@ class OrderPaymentPreparationService {
             case PACKAGE -> packagePreparation.prepare(order);
             case CLASS_PASS -> classPassPreparation.prepare(order);
             case PT_SESSION -> ptSessionPreparation.prepare(order);
+            case PRIVATE_ROOM -> privateRoomPreparation.prepare(order);
             default -> throw DomainException.validation(
                     "Payment does not support orderType=" + order.orderType()
             );

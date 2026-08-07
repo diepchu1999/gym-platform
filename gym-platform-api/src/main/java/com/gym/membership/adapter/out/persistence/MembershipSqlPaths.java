@@ -10,6 +10,8 @@ final class MembershipSqlPaths {
     static final String INSERT_PAID_MEMBERSHIP = "sql/membership/insert_paid_membership.sql";
     static final String LIST_MEMBERSHIPS_BY_MEMBER_ID = "sql/membership/list_memberships_by_member_id.sql";
     static final String UPDATE_MEMBERSHIP_STATUS = "sql/membership/update_membership_status.sql";
+    static final String FIND_PRIVATE_ROOM_ENTITLEMENT =
+            "sql/membership/find_private_room_entitlement.sql";
 
     private MembershipSqlPaths() {
     }

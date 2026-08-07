@@ -107,6 +107,10 @@ BR-037: Mỗi private room có chi nhánh, trạng thái phòng, tình trạng s
 
 BR-038: Private room không thể đặt khi đang bảo trì, đóng, dọn dẹp, hoặc đã được đặt.
 
+BR-061: Thành viên VIP không đủ quota private room trong tháng vẫn được đặt phòng. Hệ thống sử dụng toàn bộ số phút quota còn lại của tháng booking và chỉ tính phí phần thời gian vượt quota theo giá theo giờ của phòng. Nếu phần phí này không được thanh toán trong thời gian giữ chỗ, booking hết hạn và toàn bộ số phút quota đã giữ được trả lại cho thành viên.
+
+BR-062: Thành viên không phải VIP được đặt private room bằng cách thanh toán toàn bộ thời gian sử dụng theo giá theo giờ của phòng; không được cấp và không tiêu thụ quota private room.
+
 ## Massage
 
 BR-039: Dịch vụ massage dành cho thành viên VIP với 3 buổi miễn phí mỗi tuần.

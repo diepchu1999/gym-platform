@@ -1,6 +1,7 @@
 package com.gym.membership.adapter.out.persistence;
 
 import com.gym.membership.api.MembershipRef;
+import com.gym.membership.api.PrivateRoomEntitlementRef;
 import com.gym.membership.application.port.out.ReadMembershipPort;
 import com.gym.membership.domain.Membership;
 import com.gym.shared.sql.SqlLoader;
@@ -9,6 +10,8 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Types;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -80,5 +83,25 @@ class MembershipReadAdapter implements ReadMembershipPort {
         } catch (EmptyResultDataAccessException e) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public PrivateRoomEntitlementRef findPrivateRoomEntitlement(
+            long memberId,
+            OffsetDateTime at
+    ) {
+        PrivateRoomEntitlementRef entitlement = jdbc.queryForObject(
+                sql.load(MembershipSqlPaths.FIND_PRIVATE_ROOM_ENTITLEMENT),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("at", at, Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new PrivateRoomEntitlementRef(
+                        rs.getBoolean("is_vip"),
+                        rs.getInt("minutes_per_month")
+                )
+        );
+        return entitlement == null
+                ? new PrivateRoomEntitlementRef(false, 0)
+                : entitlement;
     }
 }

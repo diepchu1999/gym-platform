@@ -133,6 +133,11 @@ Installment Application:
 - Trong cùng transaction, payment/contract/membership ghi event vào module
   `messaging` qua `OutboxRecorder`. Giai đoạn này chỉ ghi outbox `PENDING`, chưa
   có relay/Kafka.
+- Private-room payment dùng order type `PRIVATE_ROOM`, không có contract, với
+  đúng một item `SESSION` trỏ booking. Amount/currency lấy từ snapshot do module
+  private room sở hữu; payment đối chiếu lại qua `privateroom.api` trước khi nhận
+  tiền. Kích hoạt hợp lệ chuyển reservation quota sang used rồi xác nhận booking
+  trong cùng transaction; replay callback không lặp hai thao tác này.
 
 ## Edge cases
 - Payment callback đến hai lần.

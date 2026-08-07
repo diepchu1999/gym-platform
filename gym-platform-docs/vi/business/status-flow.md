@@ -173,11 +173,22 @@ nếu đã hết hạn thì pass chuyển `EXPIRED`. `NO_SHOW`, `ABORTED` và hu
 
 ## Trạng thái Private Room
 
+`BOOKED` được giữ trong schema nhưng không dùng: lịch và chống trùng thuộc booking engine. Chỉ `MAINTENANCE` và `CLOSED` chặn booking tương lai.
+
 ```text
-AVAILABLE -> BOOKED -> IN_USE -> CLEANING -> AVAILABLE
-AVAILABLE -> MAINTENANCE -> AVAILABLE
-AVAILABLE -> CLOSED
+AVAILABLE -> IN_USE -> CLEANING -> AVAILABLE
+AVAILABLE/CLEANING -> MAINTENANCE -> AVAILABLE
+AVAILABLE/CLEANING/MAINTENANCE -> CLOSED -> AVAILABLE
 ```
+
+Quota reservation cho booking cần thanh toán có flow riêng:
+
+```text
+HELD -> CONSUMED   (thanh toán hợp lệ; reserved_minutes -> used_minutes)
+HELD -> RELEASED   (payment hold hết hạn hoặc booking chờ tiền bị huỷ)
+```
+
+Hai transition đều guarded; `CONSUMED` và `RELEASED` là terminal để callback và cleanup không thể cùng thắng.
 
 ## Trạng thái Equipment
 

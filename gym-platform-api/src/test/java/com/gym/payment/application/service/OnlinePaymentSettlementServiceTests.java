@@ -199,4 +199,88 @@ class OnlinePaymentSettlementServiceTests {
         assertSame(expected, result);
         verifyNoInteractions(preparation, activation, writePaymentPort);
     }
+
+    @Test
+    void paidCallbackReplayDoesNotConsumePrivateRoomQuotaOrConfirmAgain() {
+        OffsetDateTime now = OffsetDateTime.parse("2026-08-10T10:00:00Z");
+        BigDecimal amount = new BigDecimal("300000.00");
+        Payment payment = new Payment(
+                21L,
+                "PAY-000021",
+                22L,
+                PaymentMethod.ONLINE,
+                PaymentStatus.PAID,
+                "MOCK",
+                "txn-private-room-1",
+                "payment-key-room",
+                amount,
+                "VND",
+                now,
+                now,
+                now
+        );
+        ReadPaymentPort.PaymentSource source = new ReadPaymentPort.PaymentSource(
+                payment,
+                "ORD-000022",
+                OrderType.PRIVATE_ROOM,
+                23L,
+                null
+        );
+        CustomerOrder order = CustomerOrder.of(
+                22L,
+                "ORD-000022",
+                24L,
+                23L,
+                OrderType.PRIVATE_ROOM,
+                null,
+                null,
+                OrderStatus.PAID,
+                amount,
+                "VND",
+                "order-key-room",
+                "fingerprint-room",
+                now,
+                now
+        );
+        PaymentCallbackCommand command = PaymentCallbackCommand.from(
+                "MOCK",
+                payment.providerTransactionId(),
+                payment.code(),
+                "PAID",
+                amount,
+                "VND"
+        );
+        ReadPaymentPort readPaymentPort = mock(ReadPaymentPort.class);
+        WritePaymentPort writePaymentPort = mock(WritePaymentPort.class);
+        ReadCustomerOrderPort readOrderPort = mock(ReadCustomerOrderPort.class);
+        BranchDirectory branches = mock(BranchDirectory.class);
+        OrderPaymentPreparationService preparation = mock(
+                OrderPaymentPreparationService.class
+        );
+        PaidOrderActivationService activation = mock(PaidOrderActivationService.class);
+        PaymentDetailAssembler assembler = mock(PaymentDetailAssembler.class);
+        PaymentDetail expected = mock(PaymentDetail.class);
+        when(readPaymentPort.findByCode(payment.code())).thenReturn(Optional.of(source));
+        when(readOrderPort.findById(order.id())).thenReturn(Optional.of(order));
+        when(branches.findRefById(order.branchId())).thenReturn(Optional.of(
+                new BranchRef(order.branchId(), "HCM-Q1", "District 1", true)
+        ));
+        when(assembler.toDetail(org.mockito.ArgumentMatchers.eq(source),
+                org.mockito.ArgumentMatchers.any())).thenReturn(expected);
+        OnlinePaymentSettlementService service = new OnlinePaymentSettlementService(
+                readPaymentPort,
+                writePaymentPort,
+                readOrderPort,
+                branches,
+                preparation,
+                activation,
+                assembler,
+                Clock.fixed(now.toInstant(), ZoneOffset.UTC)
+        );
+
+        PaymentDetail result = service.settle(command);
+
+        assertSame(expected, result);
+        verifyNoInteractions(preparation, activation, writePaymentPort);
+    }
 }

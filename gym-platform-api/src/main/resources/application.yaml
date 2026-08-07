@@ -55,6 +55,12 @@ booking:
     scheduler-delay-ms: ${BOOKING_LIFECYCLE_SCHEDULER_DELAY_MS:30000}
     scheduler-initial-delay-ms: ${BOOKING_LIFECYCLE_SCHEDULER_INITIAL_DELAY_MS:30000}
 
+private-room:
+  quota-cleanup:
+    batch-size: ${PRIVATE_ROOM_QUOTA_CLEANUP_BATCH_SIZE:100}
+    scheduler-delay-ms: ${PRIVATE_ROOM_QUOTA_CLEANUP_DELAY_MS:30000}
+    scheduler-initial-delay-ms: ${PRIVATE_ROOM_QUOTA_CLEANUP_INITIAL_DELAY_MS:30000}
+
 # Observability: Actuator + Prometheus + tracing (Zipkin)
 management:
   endpoints:

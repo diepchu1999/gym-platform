@@ -14,6 +14,9 @@ Các bộ test tay end-to-end cho gym-platform.
   hoàn lượt khi huỷ hợp lệ, roster và ba race bắt buộc.
 - `gym-pt-booking.postman_collection.json` — P6.B2: race giữ cùng slot PT và
   race consume lượt cuối của PT pass.
+- `gym-private-room.postman_collection.json` — P6.C3: tạo private room, quota
+  VIP, phần vượt quota/non-VIP trả phí, callback replay, hoàn quota khi huỷ/hết
+  hold và hai race phòng/quota.
 
 ## Chuẩn bị
 1. Hạ tầng (Postgres + Keycloak + Redis):
@@ -269,3 +272,45 @@ liệu cũ còn tồn tại sẽ không còn điều kiện ban đầu và kết
 Phải nạp lại fixture trước khi chạy lại collection hoặc riêng các folder race.
 Sau một lần chạy, pass, slot, tier mapping và lịch sử hoàn thành đã thay đổi nên
 chạy lại trên dữ liệu cũ không còn chứng minh đúng điều kiện ban đầu.
+
+## Chạy Private Room P6.C
+
+1. Nạp fixture trước mỗi lượt chạy đầy đủ:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/private_room_c3.sql
+   ```
+
+2. Import `gym-private-room.postman_collection.json` và chạy folder `0` đến `7`
+   theo thứ tự. Collection tự lưu token, ba mã phòng, booking/order/payment code
+   và tự ký HMAC callback MOCK. Biến `callbackSecret` phải trùng
+   `PAYMENT_PROVIDER_MOCK_SECRET` của app.
+3. Folder `2` xác nhận booking thuần quota đi thẳng `CONFIRMED` và huỷ sớm hoàn
+   quota. Folder `3` xác nhận booking mixed tạo order `PRIVATE_ROOM`, callback
+   chuyển quota reservation sang used, confirm booking và replay là no-op. Folder
+   `4` xác nhận non-VIP trả toàn bộ phí.
+4. Ở request **MANUAL** trong folder `5`, chạy:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/private_room_expire_hold.sql
+   ```
+
+   Chờ tối đa 35 giây để booking scheduler chuyển booking sang `EXPIRED` và
+   private-room scheduler nhả reservation, rồi chạy hai request tiếp. Booking mới
+   phải dùng lại đủ 60 phút quota vừa được trả.
+5. Folder `6` gửi đồng thời hai member vào cùng phòng/cùng giờ: đúng một request
+   `200`, một request `409` với resource-overlap. Folder `7` gửi hai booking 120
+   phút của cùng member ở hai phòng/khung giờ không trùng: cả hai `200`, nhưng chỉ
+   một quote dùng 60 phút quota; quote còn lại phải tính đủ 120 phút trả phí.
+6. Sau callback/cleanup bất thường, khi số dư hiển thị đáng ngờ, và trước khi sửa
+   dữ liệu thủ công, chạy truy vấn đối soát. Kết quả khỏe mạnh là zero row:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/src/main/resources/sql/privateroom/reconcile_quota_reservations.sql
+   ```
+
+Các fixture chỉ dùng cho smoke test local; production không có API ép hold hết hạn.

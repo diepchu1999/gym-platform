@@ -13,6 +13,7 @@ import com.gym.payment.domain.CustomerOrder;
 import com.gym.payment.domain.CustomerOrderItem;
 import com.gym.payment.domain.OrderItemType;
 import com.gym.payment.domain.OrderType;
+import com.gym.privateroom.api.PrivateRoomPaymentDirectory;
 import com.gym.shared.error.DomainException;
 import org.springframework.stereotype.Component;
 
@@ -23,15 +24,18 @@ class OrderDetailAssembler {
     private final MemberDirectory memberDirectory;
     private final ContractDirectory contractDirectory;
     private final PackagePlanDirectory packagePlanDirectory;
+    private final PrivateRoomPaymentDirectory privateRoomDirectory;
 
     OrderDetailAssembler(
             MemberDirectory memberDirectory,
             ContractDirectory contractDirectory,
-            PackagePlanDirectory packagePlanDirectory
+            PackagePlanDirectory packagePlanDirectory,
+            PrivateRoomPaymentDirectory privateRoomDirectory
     ) {
         this.memberDirectory = memberDirectory;
         this.contractDirectory = contractDirectory;
         this.packagePlanDirectory = packagePlanDirectory;
+        this.privateRoomDirectory = privateRoomDirectory;
     }
 
     OrderDetail toDetail(
@@ -84,6 +88,19 @@ class OrderDetailAssembler {
                             "Package plan not found for order item: " + item.id()
                     ));
             referenceCode = packagePlan.code();
+        } else if (orderType == OrderType.PRIVATE_ROOM
+                && item.itemType() == OrderItemType.SESSION) {
+            if (item.referenceId() == null) {
+                throw DomainException.notFound(
+                        "Private-room booking reference is missing for order item: "
+                                + item.id()
+                );
+            }
+            referenceCode = privateRoomDirectory.findPayableByBookingId(item.referenceId())
+                    .orElseThrow(() -> DomainException.notFound(
+                            "Private-room booking not found for order item: " + item.id()
+                    ))
+                    .bookingCode();
         }
         return new OrderItemDetail(
                 item.itemType().name(),

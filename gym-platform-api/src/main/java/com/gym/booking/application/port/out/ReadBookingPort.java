@@ -22,6 +22,8 @@ import java.util.Optional;
 public interface ReadBookingPort {
     Optional<Booking> findByCode(String bookingCode);
 
+    Optional<Booking> findById(long bookingId);
+
     List<BookingRef> findRefsByIds(Collection<Long> bookingIds);
 
     Optional<BookingDetailSource> findDetailByCode(String bookingCode);

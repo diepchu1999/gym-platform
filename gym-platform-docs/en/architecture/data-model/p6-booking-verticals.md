@@ -73,15 +73,25 @@ id · booking_id UNIQUE (logical→booking) · member_id (logical→member) · t
 ## C. Private Room (hourly, ≤2h, monthly VIP quota)
 
 ### `private_room`
-id · code UNIQUE · branch_id (logical→branch) · room_id (logical→branch.branch_room) · name · capacity · hourly_price · status CHECK IN ('AVAILABLE','BOOKED','IN_USE','CLEANING','MAINTENANCE','CLOSED') · created_at/updated_at.
+id · code UNIQUE · branch_id (logical→branch) · room_id (logical→branch.branch_room) · name · capacity · hourly_price · currency VARCHAR(3) DEFAULT 'VND' · status CHECK IN ('AVAILABLE','BOOKED','IN_USE','CLEANING','MAINTENANCE','CLOSED') · created_at/updated_at.
 
 ### `private_room_quota` (monthly VIP quota — BR-013)
-id · member_id (logical→member) · year_month DATE (1st of month) · total_minutes INT CHECK(>=0) · used_minutes INT DEFAULT 0 CHECK (used_minutes>=0 AND used_minutes<=total_minutes) · created_at/updated_at · UNIQUE(member_id, year_month).
-- **Atomic deduction (BR-013)**: `UPDATE private_room_quota SET used_minutes=used_minutes+:d WHERE member_id=:m AND year_month=:ym AND used_minutes+:d<=total_minutes;`
+id · member_id (logical→member) · year_month DATE (1st of month) · total_minutes INT CHECK(>=0) · used_minutes INT DEFAULT 0 · reserved_minutes INT DEFAULT 0 · created_at/updated_at · UNIQUE(member_id, year_month).
+- DB invariant: `used_minutes >= 0 AND reserved_minutes >= 0 AND used_minutes + reserved_minutes <= total_minutes`.
+- Quota-only bookings increment `used_minutes`; bookings requiring payment hold their quota portion in `reserved_minutes`, preventing a concurrent quote from reusing the same minutes.
+
+### `private_room_quota_reservation` (pending-payment quota ledger)
+id · booking_id logical ref UNIQUE · quota_id FK internal · reserved_minutes > 0 · expires_at · status CHECK IN (`HELD`,`CONSUMED`,`RELEASED`) · consumed_at · released_at · created_at.
+- Reservation ledger and `reserved_minutes` counter are updated in one transaction.
+- Expiry exactly matches the booking payment hold. Lazy cleanup and the scheduler claim `HELD -> RELEASED` with guarded SQL; the later payment callback claims `HELD -> CONSUMED`, so only one can win.
+- Reconciliation query: `sql/privateroom/reconcile_quota_reservations.sql`.
 
 ### `private_room_booking` (detail)
-id · booking_id UNIQUE (logical→booking) · private_room_id FK private_room (intra) · duration_minutes INT CHECK (>0 AND **<=120**) · quota_used_minutes · paid_extra_amount · created_at.
+id · booking_id UNIQUE (logical→booking) · private_room_id FK private_room (intra) · member_id logical ref · private_room_quota_id FK internal NULL · duration_minutes INT CHECK (>0 AND **<=120**) · quota_minutes · paid_minutes · paid_extra_amount · hourly_price_snapshot · currency · payment_hold_expires_at · payment_order_id logical ref UNIQUE NULL · quota_restored_at · created_at.
 - **≤2h (BR-014)** = CHECK 120'. Room double-book: slot `('PRIVATE_ROOM', private_room_id, ...)` ⇒ EXCLUDE.
+- `duration_minutes = quota_minutes + paid_minutes`; pricing uses actual minutes and rounds money once at the currency minor unit.
+- Full quota ⇒ `CONFIRMED` + increment `used_minutes`; insufficient/no quota ⇒ `PENDING_PAYMENT`, snapshot price and reserve any quota portion.
+- `payment_order_id` is guarded-claimed exactly once; the `PRIVATE_ROOM` order must match amount/currency before moving reserved quota to used and confirming the booking.
 
 ---
 

@@ -15,6 +15,8 @@ import com.gym.booking.application.view.BookingEventDetail;
 import com.gym.booking.application.view.BookingHoldDetail;
 import com.gym.booking.application.view.BookingListItem;
 import com.gym.booking.application.view.BookingResourceDetail;
+import com.gym.booking.domain.BookingResourceType;
+import com.gym.booking.domain.BookingType;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.member.api.MemberDirectory;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.time.OffsetDateTime;
 
 @Service
 class BookingQueryService implements
@@ -182,22 +185,92 @@ class BookingQueryService implements
     @Transactional(readOnly = true)
     public Optional<BookingScheduleRef> findScheduleByCode(String bookingCode) {
         return readBookingPort.findByCode(bookingCode)
-                .map(booking -> new BookingScheduleRef(
-                        booking.id(),
-                        booking.code(),
-                        booking.type().name(),
-                        booking.memberId(),
-                        booking.branchId(),
-                        booking.period().startTime(),
-                        booking.period().endTime(),
-                        booking.status().name()
-                ));
+                .map(BookingQueryService::toScheduleRef);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<BookingScheduleRef> findScheduleById(long bookingId) {
+        if (bookingId <= 0) {
+            return Optional.empty();
+        }
+        return readBookingPort.findById(bookingId)
+                .map(BookingQueryService::toScheduleRef);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<BookingRef> findRefsByIds(Collection<Long> bookingIds) {
         return readBookingPort.findRefsByIds(bookingIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingScheduleRef> findSchedulesForResource(
+            long branchId,
+            String bookingType,
+            String resourceType,
+            long resourceId,
+            OffsetDateTime fromTime,
+            OffsetDateTime toTime
+    ) {
+        if (branchId <= 0 || resourceId <= 0 || fromTime == null || toTime == null
+                || !toTime.isAfter(fromTime)) {
+            throw DomainException.validation("Invalid booking resource calendar range");
+        }
+        BookingType type = requireEnum(BookingType.class, bookingType, "bookingType");
+        BookingResourceType resource = requireEnum(
+                BookingResourceType.class,
+                resourceType,
+                "resourceType"
+        );
+        return readBookingPort.calendar(new ReadBookingPort.CalendarCriteria(
+                        branchId,
+                        null,
+                        type,
+                        null,
+                        fromTime,
+                        toTime,
+                        resource,
+                        resourceId
+                ))
+                .stream()
+                .map(source -> new BookingScheduleRef(
+                        source.id(),
+                        source.code(),
+                        source.type().name(),
+                        source.memberId(),
+                        source.branchId(),
+                        source.startTime(),
+                        source.endTime(),
+                        source.status().name()
+                ))
+                .toList();
+    }
+
+    private static <E extends Enum<E>> E requireEnum(
+            Class<E> type,
+            String value,
+            String field
+    ) {
+        try {
+            return Enum.valueOf(type, value);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            throw DomainException.validation(field + " is invalid: " + value);
+        }
+    }
+
+    private static BookingScheduleRef toScheduleRef(com.gym.booking.domain.Booking booking) {
+        return new BookingScheduleRef(
+                booking.id(),
+                booking.code(),
+                booking.type().name(),
+                booking.memberId(),
+                booking.branchId(),
+                booking.period().startTime(),
+                booking.period().endTime(),
+                booking.status().name()
+        );
     }
 
     private List<BookingListItem> assembleListItems(

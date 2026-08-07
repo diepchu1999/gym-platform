@@ -12,5 +12,7 @@ package com.gym.booking.api;
 public interface BookingProvisioning {
     BookingRef createConfirmedWithEntitlement(ConfirmedBookingRequest request);
 
+    PendingBookingRef createPendingPayment(PendingPaymentBookingRequest request);
+
     BookingRef confirmAfterPayment(long bookingId);
 }

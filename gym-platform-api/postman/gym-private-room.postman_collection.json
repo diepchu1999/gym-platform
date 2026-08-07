@@ -1,0 +1,412 @@
+{
+  "info": {
+    "_postman_id": "b16c7993-42a4-4cb8-b006-000000000004",
+    "name": "Gym Platform - P6.C3 Private Room",
+    "description": "P6.C private-room catalog, quota-only and paid booking, payment callback replay, cancellation/expiry restoration, and race scenarios. Run postman/fixtures/private_room_c3.sql before a full run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const day = offset => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + offset * 86400000));",
+          "const range = (prefix, offset, start, end) => { pm.collectionVariables.set(prefix + 'Start', `${day(offset)}T${start}:00+07:00`); pm.collectionVariables.set(prefix + 'End', `${day(offset)}T${end}:00+07:00`); };",
+          "range('quota', 2, '07:00', '08:00');",
+          "range('mixed', 3, '07:00', '09:00');",
+          "range('nonVip', 4, '07:00', '08:00');",
+          "range('cancel', 5, '07:00', '08:00');",
+          "range('expiry', 6, '07:00', '09:00');",
+          "range('recovery', 7, '07:00', '08:00');",
+          "range('roomRace', 8, '07:00', '08:00');",
+          "range('quotaRaceA', 9, '07:00', '09:00');",
+          "range('quotaRaceB', 9, '12:00', '14:00');"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "callbackSecret", "value": "replace-with-the-same-local-secret" },
+    { "key": "token", "value": "" },
+    { "key": "roomA", "value": "" },
+    { "key": "roomB", "value": "" },
+    { "key": "roomC", "value": "" },
+    { "key": "mixedBookingCode", "value": "" },
+    { "key": "mixedOrderCode", "value": "" },
+    { "key": "mixedPaymentCode", "value": "" },
+    { "key": "mixedPaidAmount", "value": "" },
+    { "key": "mixedProviderTxn", "value": "P6-C3-MOCK-TXN-001" },
+    { "key": "nonVipBookingCode", "value": "" },
+    { "key": "nonVipOrderCode", "value": "" },
+    { "key": "cancelBookingCode", "value": "" },
+    { "key": "expiryBookingCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Create private-room catalog",
+      "item": [
+        {
+          "name": "Create room A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('room A is available with VND pricing', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('AVAILABLE'); pm.expect(data.currency).to.eql('VND'); });",
+                  "pm.collectionVariables.set('roomA', data.code);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"branchCode\": \"BR-PR-C3\",\n  \"branchRoomCode\": \"ROOM-PR-C3-A\",\n  \"name\": \"Private Room C3 A\",\n  \"capacity\": 4,\n  \"hourlyPrice\": 300000,\n  \"currency\": \"VND\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms"
+          }
+        },
+        {
+          "name": "Create room B",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data;", "pm.test('room B created', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('roomB', data.code);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"branchCode\": \"BR-PR-C3\",\n  \"branchRoomCode\": \"ROOM-PR-C3-B\",\n  \"name\": \"Private Room C3 B\",\n  \"capacity\": 4,\n  \"hourlyPrice\": 300000,\n  \"currency\": \"VND\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms"
+          }
+        },
+        {
+          "name": "Create room C",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data;", "pm.test('room C created', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('roomC', data.code);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"branchCode\": \"BR-PR-C3\",\n  \"branchRoomCode\": \"ROOM-PR-C3-C\",\n  \"name\": \"Private Room C3 C\",\n  \"capacity\": 4,\n  \"hourlyPrice\": 300000,\n  \"currency\": \"VND\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - VIP quota and cancellation restoration",
+      "item": [
+        {
+          "name": "VIP books entirely with quota",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('quota-only booking is confirmed without payment', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CONFIRMED'); pm.expect(data.quotaMinutes).to.eql(60); pm.expect(data.paidMinutes).to.eql(0); pm.expect(Number(data.paidAmount)).to.eql(0); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"MEM-PR-C3-VIP-QUOTA\",\n  \"branchCode\": \"BR-PR-C3\",\n  \"privateRoomCode\": \"{{roomA}}\",\n  \"startTime\": \"{{quotaStart}}\",\n  \"endTime\": \"{{quotaEnd}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms/bookings"
+          }
+        },
+        {
+          "name": "Create cancellable quota booking",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('cancellable booking consumed quota', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CONFIRMED'); pm.expect(data.quotaMinutes).to.eql(60); });",
+            "pm.collectionVariables.set('cancelBookingCode', data.bookingCode);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"MEM-PR-C3-CANCEL\",\n  \"branchCode\": \"BR-PR-C3\",\n  \"privateRoomCode\": \"{{roomA}}\",\n  \"startTime\": \"{{cancelStart}}\",\n  \"endTime\": \"{{cancelEnd}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms/bookings"
+          }
+        },
+        {
+          "name": "Cancel early restores quota",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('eligible cancellation restores quota', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CANCELLED'); pm.expect(data.quotaReleasedOrRestored).to.eql(true); });"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"reason\":\"P6.C3 quota restoration smoke test\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms/bookings/{{cancelBookingCode}}/cancel-member-request"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - VIP mixed quota and online payment",
+      "item": [
+        {
+          "name": "VIP books 120 minutes with only 60 quota minutes",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('mixed booking reserves quota and snapshots the excess charge', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(data.quotaMinutes).to.eql(60); pm.expect(data.paidMinutes).to.eql(60); pm.expect(Number(data.paidAmount)).to.eql(300000); pm.expect(data.quotaReservationStatus).to.eql('HELD'); });",
+            "pm.collectionVariables.set('mixedBookingCode', data.bookingCode);",
+            "pm.collectionVariables.set('mixedPaidAmount', Number(data.paidAmount));"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"MEM-PR-C3-VIP-MIXED\",\n  \"branchCode\": \"BR-PR-C3\",\n  \"privateRoomCode\": \"{{roomA}}\",\n  \"startTime\": \"{{mixedStart}}\",\n  \"endTime\": \"{{mixedEnd}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms/bookings"
+          }
+        },
+        {
+          "name": "Create PRIVATE_ROOM order from booking snapshot",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('contract-free private-room order owns one booking item', () => { pm.response.to.have.status(200); pm.expect(data.orderType).to.eql('PRIVATE_ROOM'); pm.expect(data.contractCode).to.eql(null); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(Number(data.totalAmount)).to.eql(Number(pm.collectionVariables.get('mixedPaidAmount'))); pm.expect(data.currency).to.eql('VND'); pm.expect(data.items).to.have.length(1); pm.expect(data.items[0].itemType).to.eql('SESSION'); pm.expect(data.items[0].referenceCode).to.eql(pm.collectionVariables.get('mixedBookingCode')); });",
+            "pm.collectionVariables.set('mixedOrderCode', data.orderCode);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-c3-private-room-order-mixed-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"bookingCode\":\"{{mixedBookingCode}}\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/private-room-purchase"
+          }
+        },
+        {
+          "name": "Initiate MOCK online payment",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('online payment waits for callback', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PENDING_PAYMENT'); pm.expect(Number(data.amount)).to.eql(Number(pm.collectionVariables.get('mixedPaidAmount'))); });",
+            "pm.collectionVariables.set('mixedPaymentCode', data.paymentCode);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-c3-private-room-online-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"provider\":\"MOCK\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{mixedOrderCode}}/payments/online"
+          }
+        },
+        {
+          "name": "Signed PAID callback consumes reservation and confirms booking",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "const timestamp = Math.floor(Date.now() / 1000).toString();",
+              "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+              "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+              "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+            ] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('callback is paid with exact booking currency', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(Number(data.amount)).to.eql(Number(pm.collectionVariables.get('mixedPaidAmount'))); pm.expect(data.currency).to.eql('VND'); });"
+            ] } }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"providerTransactionId\":\"{{mixedProviderTxn}}\",\"paymentCode\":\"{{mixedPaymentCode}}\",\"status\":\"PAID\",\"amount\":{{mixedPaidAmount}},\"currency\":\"VND\"}" },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Replay callback returns prior result",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+              "const timestamp = Math.floor(Date.now() / 1000).toString();",
+              "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+              "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+              "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+              "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+            ] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('replay is a successful no-op', () => { pm.response.to.have.status(200); pm.expect(data.paymentCode).to.eql(pm.collectionVariables.get('mixedPaymentCode')); pm.expect(data.paymentStatus).to.eql('PAID'); });"
+            ] } }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"providerTransactionId\":\"{{mixedProviderTxn}}\",\"paymentCode\":\"{{mixedPaymentCode}}\",\"status\":\"PAID\",\"amount\":{{mixedPaidAmount}},\"currency\":\"VND\"}" },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Booking remains confirmed after callback replay",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('booking was confirmed exactly once', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CONFIRMED'); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(data.hold.status).to.eql('CONSUMED'); });"
+          ] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/bookings/{{mixedBookingCode}}" }
+        }
+      ]
+    },
+    {
+      "name": "4 - Non-VIP full payment",
+      "item": [
+        {
+          "name": "Non-VIP booking is fully payable",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('non-VIP receives no quota', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(data.quotaMinutes).to.eql(0); pm.expect(data.paidMinutes).to.eql(60); pm.expect(Number(data.paidAmount)).to.eql(300000); });",
+            "pm.collectionVariables.set('nonVipBookingCode', data.bookingCode);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"MEM-PR-C3-NON-VIP\",\n  \"branchCode\": \"BR-PR-C3\",\n  \"privateRoomCode\": \"{{roomA}}\",\n  \"startTime\": \"{{nonVipStart}}\",\n  \"endTime\": \"{{nonVipEnd}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms/bookings"
+          }
+        },
+        {
+          "name": "Create non-VIP PRIVATE_ROOM order",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data;", "pm.test('non-VIP order charges the full duration', () => { pm.response.to.have.status(200); pm.expect(Number(data.totalAmount)).to.eql(300000); });", "pm.collectionVariables.set('nonVipOrderCode', data.orderCode);"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "p6-c3-private-room-order-non-vip-001" }],
+            "body": { "mode": "raw", "raw": "{\"bookingCode\":\"{{nonVipBookingCode}}\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/private-room-purchase"
+          }
+        },
+        {
+          "name": "Counter payment confirms non-VIP booking",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data;", "pm.test('counter payment is paid in VND', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(Number(data.amount)).to.eql(300000); pm.expect(data.currency).to.eql('VND'); });"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "p6-c3-private-room-counter-non-vip-001" }],
+            "body": { "mode": "raw", "raw": "{\"paymentMethod\":\"COUNTER_CASH\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{nonVipOrderCode}}/payments/counter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Unpaid hold expiry returns quota",
+      "item": [
+        {
+          "name": "Create mixed booking that will not be paid",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('all monthly quota is held while payment is pending', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(data.quotaMinutes).to.eql(60); pm.expect(data.paidMinutes).to.eql(60); pm.expect(data.quotaReservationStatus).to.eql('HELD'); });",
+            "pm.collectionVariables.set('expiryBookingCode', data.bookingCode);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"MEM-PR-C3-EXPIRY\",\n  \"branchCode\": \"BR-PR-C3\",\n  \"privateRoomCode\": \"{{roomA}}\",\n  \"startTime\": \"{{expiryStart}}\",\n  \"endTime\": \"{{expiryEnd}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms/bookings"
+          }
+        },
+        {
+          "name": "MANUAL - apply expiry fixture and wait for schedulers",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Run postman/fixtures/private_room_expire_hold.sql, then wait up to 35 seconds for booking and private-room schedulers before continuing."
+          }
+        },
+        {
+          "name": "Expired booking released its slot",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data;", "pm.test('unpaid booking expired', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('EXPIRED'); pm.expect(data.hold.status).to.eql('EXPIRED'); });"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/bookings/{{expiryBookingCode}}" }
+        },
+        {
+          "name": "Returned quota can be used by a later booking",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data;", "pm.test('all held quota was returned', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CONFIRMED'); pm.expect(data.quotaMinutes).to.eql(60); pm.expect(data.paidMinutes).to.eql(0); });"] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"memberCode\": \"MEM-PR-C3-EXPIRY\",\n  \"branchCode\": \"BR-PR-C3\",\n  \"privateRoomCode\": \"{{roomA}}\",\n  \"startTime\": \"{{recoveryStart}}\",\n  \"endTime\": \"{{recoveryEnd}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/private-rooms/bookings"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 - Two members race for one room",
+      "item": [
+        {
+          "name": "Exactly one request wins resource overlap",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/private-rooms/bookings');",
+            "const token = pm.collectionVariables.get('token');",
+            "const create = memberCode => new Promise((resolve, reject) => pm.sendRequest({ url, method: 'POST', header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: { mode: 'raw', raw: JSON.stringify({ memberCode, branchCode: 'BR-PR-C3', privateRoomCode: pm.collectionVariables.get('roomA'), startTime: pm.collectionVariables.get('roomRaceStart'), endTime: pm.collectionVariables.get('roomRaceEnd') }) } }, (error, response) => error ? reject(error) : resolve(response)));",
+            "Promise.all([create('MEM-PR-C3-RACE-A'), create('MEM-PR-C3-RACE-B')]).then(responses => { pm.test('exactly one member reserves the physical room', () => { const codes = responses.map(response => response.code).sort(); pm.expect(codes).to.eql([200, 409]); const conflict = responses.find(response => response.code === 409).json(); pm.expect(conflict.message).to.eql('Booking resource is already reserved for this period'); }); }).catch(error => pm.test('room race completed', () => { throw error; }));"
+          ] } }],
+          "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/actuator/health", "description": "Two different non-VIP members isolate the losing 409 to ex_resource_overlap." }
+        }
+      ]
+    },
+    {
+      "name": "7 - Two requests race for the final quota minutes",
+      "item": [
+        {
+          "name": "One quote uses quota and the other charges full price",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/private-rooms/bookings');",
+            "const token = pm.collectionVariables.get('token');",
+            "const create = (privateRoomCode, startTime, endTime) => new Promise((resolve, reject) => pm.sendRequest({ url, method: 'POST', header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: { mode: 'raw', raw: JSON.stringify({ memberCode: 'MEM-PR-C3-QUOTA-RACE', branchCode: 'BR-PR-C3', privateRoomCode, startTime, endTime }) } }, (error, response) => error ? reject(error) : resolve(response)));",
+            "Promise.all([create(pm.collectionVariables.get('roomB'), pm.collectionVariables.get('quotaRaceAStart'), pm.collectionVariables.get('quotaRaceAEnd')), create(pm.collectionVariables.get('roomC'), pm.collectionVariables.get('quotaRaceBStart'), pm.collectionVariables.get('quotaRaceBEnd'))]).then(responses => { pm.test('quota allocation and price quote are serialized', () => { pm.expect(responses.map(response => response.code).sort()).to.eql([200, 200]); const quotes = responses.map(response => response.json().data); pm.expect(quotes.map(value => value.quotaMinutes).sort((a, b) => a - b)).to.eql([0, 60]); pm.expect(quotes.map(value => value.paidMinutes).sort((a, b) => a - b)).to.eql([60, 120]); pm.expect(quotes.map(value => Number(value.paidAmount)).sort((a, b) => a - b)).to.eql([300000, 600000]); }); }).catch(error => pm.test('quota race completed', () => { throw error; }));"
+          ] } }],
+          "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/actuator/health", "description": "The same member uses two rooms at non-overlapping periods. Both requests need 120 minutes while only 60 quota minutes remain." }
+        }
+      ]
+    }
+  ]
+}

@@ -166,11 +166,22 @@ session while the pass is valid; an expired pass moves to `EXPIRED`. `NO_SHOW`,
 
 ## Private Room Status
 
+`BOOKED` is retained in the schema but intentionally unused: scheduling and overlap protection belong to the booking engine. Only `MAINTENANCE` and `CLOSED` block future bookings.
+
 ```text
-AVAILABLE -> BOOKED -> IN_USE -> CLEANING -> AVAILABLE
-AVAILABLE -> MAINTENANCE -> AVAILABLE
-AVAILABLE -> CLOSED
+AVAILABLE -> IN_USE -> CLEANING -> AVAILABLE
+AVAILABLE/CLEANING -> MAINTENANCE -> AVAILABLE
+AVAILABLE/CLEANING/MAINTENANCE -> CLOSED -> AVAILABLE
 ```
+
+Quota reservations for bookings requiring payment have a separate flow:
+
+```text
+HELD -> CONSUMED   (valid payment; reserved_minutes -> used_minutes)
+HELD -> RELEASED   (payment hold expiry or cancellation while awaiting payment)
+```
+
+Both transitions are guarded; `CONSUMED` and `RELEASED` are terminal so payment callback and cleanup cannot both win.
 
 ## Equipment Status
 

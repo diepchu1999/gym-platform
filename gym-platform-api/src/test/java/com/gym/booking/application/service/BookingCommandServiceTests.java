@@ -165,12 +165,37 @@ class BookingCommandServiceTests {
         return CreateBookingCommand.from(
                 "MEM-001",
                 "HCM-Q1",
+                "MASSAGE",
+                "2026-08-05T10:00:00+07:00",
+                "2026-08-05T11:30:00+07:00",
+                List.of(new CreateBookingCommand.ResourceInput("MASSAGE_ROOM", 9L)),
+                "subject"
+        );
+    }
+
+    @Test
+    void routesPrivateRoomCreationToTheOwningVerticalBeforeAnyLookup() {
+        CreateBookingCommand command = CreateBookingCommand.from(
+                "MEM-001",
+                "HCM-Q1",
                 "PRIVATE_ROOM",
                 "2026-08-05T10:00:00+07:00",
                 "2026-08-05T11:30:00+07:00",
                 List.of(new CreateBookingCommand.ResourceInput("PRIVATE_ROOM", 9L)),
                 "subject"
         );
+
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> service.handle(command)
+        );
+
+        assertEquals(
+                "PRIVATE_ROOM booking actions must use the private-room endpoints",
+                exception.getMessage()
+        );
+        verify(branchDirectory, never()).findRefByCode(any());
+        verify(writeBookingPort, never()).insert(any());
     }
 
     private static DataIntegrityViolationException constraintViolation(String constraint) {

@@ -44,6 +44,19 @@ class BookingReadAdapter implements ReadBookingPort {
     }
 
     @Override
+    public Optional<Booking> findById(long bookingId) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BookingSqlPaths.FIND_BY_ID),
+                    new MapSqlParameterSource("bookingId", bookingId),
+                    BookingRowMappers.BOOKING
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public List<BookingRef> findRefsByIds(Collection<Long> bookingIds) {
         if (bookingIds.isEmpty()) {
             return List.of();
