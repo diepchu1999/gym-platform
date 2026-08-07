@@ -8,8 +8,10 @@ import java.time.OffsetDateTime;
 public record PaymentListItemResponse(
         String paymentCode,
         String orderCode,
+        String orderType,
         String branchCode,
         String contractCode,
+        String classPassCode,
         String paymentMethod,
         String paymentStatus,
         String provider,
@@ -23,8 +25,10 @@ public record PaymentListItemResponse(
         return new PaymentListItemResponse(
                 item.paymentCode(),
                 item.orderCode(),
+                item.orderType(),
                 item.branchCode(),
                 item.contractCode(),
+                item.classPassCode(),
                 item.paymentMethod(),
                 item.paymentStatus(),
                 item.provider(),

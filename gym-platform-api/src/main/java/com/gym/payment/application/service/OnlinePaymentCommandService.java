@@ -29,7 +29,7 @@ class OnlinePaymentCommandService implements InitiateOnlinePaymentUseCase {
     private final BranchDirectory branchDirectory;
     private final BranchAuthorizationService authorizationService;
     private final PaymentProviderSecurityPort providerSecurity;
-    private final PackagePaymentPreparationService paymentPreparation;
+    private final OrderPaymentPreparationService paymentPreparation;
     private final PaymentDetailAssembler assembler;
 
     OnlinePaymentCommandService(
@@ -39,7 +39,7 @@ class OnlinePaymentCommandService implements InitiateOnlinePaymentUseCase {
             BranchDirectory branchDirectory,
             BranchAuthorizationService authorizationService,
             PaymentProviderSecurityPort providerSecurity,
-            PackagePaymentPreparationService paymentPreparation,
+            OrderPaymentPreparationService paymentPreparation,
             PaymentDetailAssembler assembler
     ) {
         this.readCustomerOrderPort = readCustomerOrderPort;

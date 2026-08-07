@@ -162,19 +162,22 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
                 source.packagePlanId(),
                 this::findRequiredPackagePlan
         );
-        ContractRef contract = contractCache.computeIfAbsent(
-                source.contractId(),
-                this::findRequiredContract
-        );
+        ContractRef contract = source.contractId() == null
+                ? null
+                : contractCache.computeIfAbsent(
+                        source.contractId(),
+                        this::findRequiredContract
+                );
         return new OrderListItem(
                 source.orderCode(),
+                source.orderType().name(),
                 member.code(),
                 member.fullName(),
                 branch.code(),
                 branch.name(),
                 packagePlan.code(),
                 packagePlan.name(),
-                contract.code(),
+                contract == null ? null : contract.code(),
                 source.status().name(),
                 source.totalAmount(),
                 source.currency(),

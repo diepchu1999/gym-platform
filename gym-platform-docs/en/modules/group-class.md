@@ -11,11 +11,17 @@ Manage group class add-on packages, class sessions, booking, attendance, and cap
 - Receptionist
 - CSKH
 - Branch Manager
+- Operation Manager
+- Sales
 - Super Admin
 
 ## Business Rules
 
 - Group class is an add-on sold by number of sessions.
+- A class pass is sold through a `CLASS_PASS` order with exactly one `SESSION`
+  item and `quantity=1`; it does not require a contract.
+- Only a valid payment that moves the order to `PAID` may create the class pass.
+  This flow creates no membership and does not change member status.
 - Trial includes 1 free group class session.
 - Member needs active class pass or trial benefit to book.
 - Class has type, instructor, room, schedule, and capacity.
@@ -26,13 +32,39 @@ Manage group class add-on packages, class sessions, booking, attendance, and cap
 
 ## Main Flow
 
-1. Member buys class pass or uses trial class benefit.
-2. Member selects class session.
-3. System checks pass/benefit and capacity.
-4. System creates booking and deducts/holds 1 class session.
-5. Member attends and checks in.
-6. Instructor/receptionist confirms attendance.
-7. Booking completes.
+1. Sales/receptionist creates a `CLASS_PASS` order from a package plan with
+   valid `total_sessions` and `duration_days`.
+2. A valid payment moves the order to `PAID` and calls the narrow
+   `groupclass.api.ClassPassProvisioning` port to create an `ACTIVE` pass.
+3. Member selects a class session or uses the trial benefit.
+4. System checks pass/benefit and capacity.
+5. In one transaction, the system consumes a pass or claims the trial
+   entitlement, increments `booked_count`, creates a `CONFIRMED` booking, and
+   inserts `class_booking`.
+6. Member attends and checks in.
+7. Instructor/receptionist confirms attendance.
+8. Booking completes.
+
+The unique index on `source_order_id` ensures one order creates at most one
+class pass, including repeated provider payment callbacks.
+
+Booking cancellation must use a group-class endpoint. A cancellation eligible
+under BR-019/020, or a gym cancellation under BR-024, restores the entitlement
+exactly once and decrements `booked_count` in the same transaction. A no-show
+does not restore the entitlement.
+
+## Attendance Source of Truth
+
+`booking.status` is the only source of truth; `class_booking` does not store a
+second attendance status. Roster reads batch-load bookings and map them as follows:
+
+- `CONFIRMED`, `WAITING_CUSTOMER_CONFIRMATION` -> `BOOKED`.
+- `CHECKED_IN`, `IN_PROGRESS`, `COMPLETED`, `ABORTED` -> `ATTENDED`.
+- `NO_SHOW` -> `NO_SHOW`.
+- `CANCELLED`, `EXPIRED`, `REFUNDED` -> `CANCELLED`.
+
+`ABORTED` is displayed as `ATTENDED` because the member arrived and the session
+started before it was interrupted; it does not mean the service was completed.
 
 ## Suggested Data Fields
 
@@ -63,25 +95,37 @@ Class Pass:
 - valid_from
 - valid_to
 - status
+- source_order_id
 
 Class Booking Detail:
 - booking_id
 - class_session_id
 - class_pass_id
-- attendance_status
+- entitlement_restored_at
 
-## API Suggestions
+## Current APIs
 
-- `GET /class-types`
-- `GET /class-sessions`
-- `POST /class-bookings`
-- `POST /class-bookings/{id}/cancel`
-- `POST /class-bookings/{id}/attendance`
+- `POST /api/v1/admin/orders/class-pass-purchase`
+- `GET|POST /api/v1/admin/group-classes/types`
+- `GET /api/v1/admin/group-classes/types/{typeCode}`
+- `GET|POST /api/v1/admin/group-classes/sessions`
+- `GET /api/v1/admin/group-classes/sessions/{sessionCode}`
+- `POST /api/v1/admin/group-classes/sessions/{sessionCode}/open|start|complete|cancel`
+- `POST /api/v1/admin/group-classes/sessions/{sessionCode}/bookings`
+- `GET /api/v1/admin/group-classes/sessions/{sessionCode}/bookings`
+- `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-member-request`
+- `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-by-gym`
+- `POST /api/v1/admin/group-classes/bookings/{bookingCode}/attendance`
+
+Generic booking write actions reject `GROUP_CLASS`; the group-class module calls
+narrow `booking.api` ports so booking and entitlement records stay in one transaction.
 
 ## Race Conditions
 
 - Last slot booked by two members.
 - Same class pass session deducted twice.
+- Same member claims the trial entitlement in concurrent requests.
+- Same member books the same class session twice.
 - Instructor double-booked.
 - Room double-booked.
 

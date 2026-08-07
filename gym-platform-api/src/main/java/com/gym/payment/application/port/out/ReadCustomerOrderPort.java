@@ -3,6 +3,7 @@ package com.gym.payment.application.port.out;
 import com.gym.payment.domain.CustomerOrder;
 import com.gym.payment.domain.CustomerOrderItem;
 import com.gym.payment.domain.OrderStatus;
+import com.gym.payment.domain.OrderType;
 import com.gym.shared.api.PageResponse;
 
 import java.math.BigDecimal;
@@ -32,10 +33,11 @@ public interface ReadCustomerOrderPort {
 
     record OrderListSource(
             String orderCode,
+            OrderType orderType,
             long memberId,
             long branchId,
             long packagePlanId,
-            long contractId,
+            Long contractId,
             OrderStatus status,
             BigDecimal totalAmount,
             String currency,

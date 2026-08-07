@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 
 public record OrderListItemResponse(
         String orderCode,
+        String orderType,
         String memberCode,
         String memberName,
         String branchCode,
@@ -22,6 +23,7 @@ public record OrderListItemResponse(
     public static OrderListItemResponse fromDomain(OrderListItem item) {
         return new OrderListItemResponse(
                 item.orderCode(),
+                item.orderType(),
                 item.memberCode(),
                 item.memberName(),
                 item.branchCode(),

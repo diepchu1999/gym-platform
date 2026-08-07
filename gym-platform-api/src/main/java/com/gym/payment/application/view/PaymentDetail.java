@@ -9,6 +9,7 @@ public record PaymentDetail(
         String branchCode,
         String branchName,
         String contractCode,
+        String classPassCode,
         String paymentMethod,
         String paymentStatus,
         String provider,

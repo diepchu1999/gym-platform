@@ -5,6 +5,7 @@ import com.gym.kyc.application.port.in.GetKycRequestUseCase;
 import com.gym.kyc.application.port.in.ListMemberKycRequestsUseCase;
 import com.gym.kyc.application.port.out.ReadKycRequestPort;
 import com.gym.kyc.application.port.out.ReadStudentVerificationPort;
+import com.gym.kyc.application.port.out.ReadTrialUsagePort;
 import com.gym.kyc.application.query.GetKycRequestQuery;
 import com.gym.kyc.application.query.ListMemberKycRequestsQuery;
 import com.gym.kyc.application.view.KycRequestDetail;
@@ -25,17 +26,20 @@ class KycRequestQueryService implements
         KycDirectory {
     private final ReadKycRequestPort readKycRequestPort;
     private final ReadStudentVerificationPort readStudentVerificationPort;
+    private final ReadTrialUsagePort readTrialUsagePort;
     private final KycMemberResolver memberResolver;
     private final BranchAuthorizationService authorizationService;
 
     KycRequestQueryService(
             ReadKycRequestPort readKycRequestPort,
             ReadStudentVerificationPort readStudentVerificationPort,
+            ReadTrialUsagePort readTrialUsagePort,
             KycMemberResolver memberResolver,
             BranchAuthorizationService authorizationService
     ) {
         this.readKycRequestPort = readKycRequestPort;
         this.readStudentVerificationPort = readStudentVerificationPort;
+        this.readTrialUsagePort = readTrialUsagePort;
         this.memberResolver = memberResolver;
         this.authorizationService = authorizationService;
     }
@@ -72,6 +76,12 @@ class KycRequestQueryService implements
     @Transactional(readOnly = true)
     public boolean isStudentVerificationApproved(long memberId, OffsetDateTime at) {
         return readStudentVerificationPort.existsApprovedAt(memberId, at);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isTrialActive(long memberId, OffsetDateTime at) {
+        return readTrialUsagePort.existsActiveAt(memberId, at);
     }
 
     private void requireReadPermission(

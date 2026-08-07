@@ -1,5 +1,7 @@
 package com.gym.booking.application.service;
 
+import com.gym.booking.api.BookingDirectory;
+import com.gym.booking.api.BookingRef;
 import com.gym.booking.application.port.in.GetBookingCalendarUseCase;
 import com.gym.booking.application.port.in.GetBookingUseCase;
 import com.gym.booking.application.port.in.SearchBookingsUseCase;
@@ -28,6 +30,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -35,7 +38,8 @@ import java.util.stream.Collectors;
 class BookingQueryService implements
         GetBookingUseCase,
         SearchBookingsUseCase,
-        GetBookingCalendarUseCase {
+        GetBookingCalendarUseCase,
+        BookingDirectory {
     private final ReadBookingPort readBookingPort;
     private final MemberDirectory memberDirectory;
     private final BranchDirectory branchDirectory;
@@ -160,6 +164,23 @@ class BookingQueryService implements
                 )
         );
         return assembleListItems(sources, branch);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<BookingRef> findRefByCode(String bookingCode) {
+        return readBookingPort.findByCode(bookingCode)
+                .map(booking -> new BookingRef(
+                        booking.id(),
+                        booking.code(),
+                        booking.status().name()
+                ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingRef> findRefsByIds(Collection<Long> bookingIds) {
+        return readBookingPort.findRefsByIds(bookingIds);
     }
 
     private List<BookingListItem> assembleListItems(

@@ -2,6 +2,7 @@ package com.gym.booking.adapter.out.persistence;
 
 final class BookingSqlPaths {
     static final String FIND_BY_CODE = "sql/booking/find_booking_by_code.sql";
+    static final String FIND_REFS_BY_IDS = "sql/booking/find_booking_refs_by_ids.sql";
     static final String FIND_DETAIL_BY_CODE = "sql/booking/find_booking_detail_by_code.sql";
     static final String SEARCH = "sql/booking/search_bookings.sql";
     static final String CALENDAR = "sql/booking/get_booking_calendar.sql";

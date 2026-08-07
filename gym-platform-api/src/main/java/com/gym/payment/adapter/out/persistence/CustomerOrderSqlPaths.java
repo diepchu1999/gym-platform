@@ -14,6 +14,8 @@ final class CustomerOrderSqlPaths {
     static final String ATTACH_CONTRACT = "sql/payment/attach_contract_to_customer_order.sql";
     static final String MOVE_DRAFT_TO_PENDING_PAYMENT =
             "sql/payment/move_order_draft_to_pending_payment.sql";
+    static final String MOVE_CLASS_PASS_DRAFT_TO_PENDING_PAYMENT =
+            "sql/payment/move_class_pass_order_draft_to_pending_payment.sql";
     static final String MARK_PENDING_PAID =
             "sql/payment/mark_order_pending_paid.sql";
 

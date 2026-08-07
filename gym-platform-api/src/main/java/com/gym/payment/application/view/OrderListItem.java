@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 
 public record OrderListItem(
         String orderCode,
+        String orderType,
         String memberCode,
         String memberName,
         String branchCode,

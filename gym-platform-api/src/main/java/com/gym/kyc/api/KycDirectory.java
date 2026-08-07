@@ -6,4 +6,6 @@ public interface KycDirectory {
     boolean isKycApproved(long memberId);
 
     boolean isStudentVerificationApproved(long memberId, OffsetDateTime at);
+
+    boolean isTrialActive(long memberId, OffsetDateTime at);
 }

@@ -18,6 +18,8 @@ public interface WriteCustomerOrderPort {
 
     int moveDraftToPendingPayment(String orderCode);
 
+    int moveClassPassDraftToPendingPayment(String orderCode);
+
     int markPendingPaid(String orderCode, long paymentId);
 
     record NewOrder(

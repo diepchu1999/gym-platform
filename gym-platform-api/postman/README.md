@@ -10,6 +10,8 @@ Các bộ test tay end-to-end cho gym-platform.
 - `gym-payment-installment.postman_collection.json` — P3 Chặng B: counter
   payment, online callback HMAC + replay, kiểm không sinh membership thứ hai, và
   installment từ `DRAFT` đến `DISBURSED`.
+- `gym-group-class.postman_collection.json` — P6.A2: đặt lớp bằng pass/trial,
+  hoàn lượt khi huỷ hợp lệ, roster và ba race bắt buộc.
 
 ## Chuẩn bị
 1. Hạ tầng (Postgres + Keycloak + Redis):
@@ -197,3 +199,38 @@ sau entitlement hoặc payment hợp lệ.
 
 Booking mới phải cách thời điểm hiện tại ít nhất 30 phút theo BR-055. App dùng
 `BOOKING_MIN_LEAD_TIME=PT30M` mặc định; Postman đặt lịch xa hơn mốc này.
+
+## Chạy Group Class P6.A
+
+1. Chạy app với callback secret trùng collection:
+
+   ```bash
+   export PAYMENT_PROVIDER_MOCK_SECRET=replace-with-the-same-local-secret
+   ```
+
+   Đồng thời vẫn phải cung cấp `KYC_IDENTITY_PEPPER` như phần thiết lập chung.
+2. Nạp fixture trước **mỗi lần chạy toàn bộ collection**:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/group_class_a2.sql
+   ```
+
+   Fixture tạo branch/phòng/HLV, package plan `CLASS_PASS`, member, sáu session,
+   hai class pass cho race và một trial đang hiệu lực. Fixture cũng xoá order,
+   payment và class pass do lần chạy A3 trước tạo ra.
+3. Import `gym-group-class.postman_collection.json`, đặt `callbackSecret` bằng
+   đúng `PAYMENT_PROVIDER_MOCK_SECRET`, rồi chạy folder `0` → `4` theo thứ tự.
+4. Folder `1` chạy trọn luồng: order `CLASS_PASS` không contract → online
+   payment → callback HMAC → callback lặp trả cùng `classPassCode` → đặt lớp →
+   huỷ hoàn lượt → đặt lớp khác → điểm danh `ATTENDED`.
+5. Folder `2` kiểm cùng member không đặt cùng lớp hai lần và huỷ trước 10 giờ có
+   hoàn lượt.
+6. Folder `3` gửi đồng thời hai member vào session `capacity=1`: đúng một request
+   `200`, request còn lại `409` do atomic `booked_count < capacity`.
+7. Folder `4` gửi đồng thời cùng member trial vào hai session **không trùng giờ**:
+   đúng một request thắng. Tách giờ bảo đảm lỗi đến từ trial entitlement guard,
+   không phải `ex_member_overlap` của booking P5.
+
+Collection phải được chạy trên fixture mới. Chạy lại riêng folder race khi dữ
+liệu cũ còn tồn tại sẽ không còn điều kiện ban đầu và kết quả không có ý nghĩa.

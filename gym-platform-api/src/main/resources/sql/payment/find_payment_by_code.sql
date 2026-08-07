@@ -12,6 +12,7 @@ SELECT payment.id,
        payment.created_at,
        payment.updated_at,
        customer_order.order_code,
+       customer_order.order_type,
        customer_order.branch_id,
        customer_order.contract_id
 FROM payment.payment payment

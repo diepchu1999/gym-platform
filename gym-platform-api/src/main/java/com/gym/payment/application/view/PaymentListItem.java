@@ -6,8 +6,10 @@ import java.time.OffsetDateTime;
 public record PaymentListItem(
         String paymentCode,
         String orderCode,
+        String orderType,
         String branchCode,
         String contractCode,
+        String classPassCode,
         String paymentMethod,
         String paymentStatus,
         String provider,

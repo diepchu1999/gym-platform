@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -107,6 +108,38 @@ class StaffReadAdapter implements ReadStaffPort {
             );
             return Optional.ofNullable(ref);
         } catch (EmptyResultDataAccessException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public List<StaffRef> findRefsByIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(StaffSqlPaths.FIND_STAFF_REFS_BY_IDS),
+                new MapSqlParameterSource("ids", ids),
+                StaffRowMappers.STAFF_REF
+        );
+    }
+
+    @Override
+    public Optional<StaffRef> findActiveAssignedByEmployeeCode(
+            String employeeCode,
+            long branchId,
+            long roleId
+    ) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(StaffSqlPaths.FIND_ACTIVE_ASSIGNED_BY_EMPLOYEE_CODE),
+                    new MapSqlParameterSource()
+                            .addValue("employeeCode", employeeCode, Types.VARCHAR)
+                            .addValue("branchId", branchId, Types.BIGINT)
+                            .addValue("roleId", roleId, Types.BIGINT),
+                    StaffRowMappers.STAFF_REF
+            ));
+        } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
     }

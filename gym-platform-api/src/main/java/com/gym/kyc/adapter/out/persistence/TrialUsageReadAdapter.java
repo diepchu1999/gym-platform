@@ -8,6 +8,8 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Types;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 @Repository
@@ -32,5 +34,17 @@ class TrialUsageReadAdapter implements ReadTrialUsagePort {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public boolean existsActiveAt(long memberId, OffsetDateTime at) {
+        Boolean exists = jdbc.queryForObject(
+                sql.load(TrialUsageSqlPaths.EXISTS_ACTIVE_AT),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("at", at, Types.TIMESTAMP_WITH_TIMEZONE),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
     }
 }

@@ -1,9 +1,12 @@
 package com.gym.payment.adapter.in.rest.admin;
 
 import com.gym.payment.adapter.in.rest.admin.request.CreatePackagePurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreateClassPassPurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.response.OrderDetailResponse;
 import com.gym.payment.adapter.in.rest.admin.response.OrderListItemResponse;
 import com.gym.payment.application.command.CreatePackagePurchaseCommand;
+import com.gym.payment.application.command.CreateClassPassPurchaseCommand;
+import com.gym.payment.application.port.in.CreateClassPassPurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePackagePurchaseUseCase;
 import com.gym.payment.application.port.in.GetOrderUseCase;
 import com.gym.payment.application.port.in.SearchOrdersUseCase;
@@ -26,17 +29,41 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/orders")
 class AdminCustomerOrderController {
     private final CreatePackagePurchaseUseCase createPackagePurchase;
+    private final CreateClassPassPurchaseUseCase createClassPassPurchase;
     private final GetOrderUseCase getOrder;
     private final SearchOrdersUseCase searchOrders;
 
     AdminCustomerOrderController(
             CreatePackagePurchaseUseCase createPackagePurchase,
+            CreateClassPassPurchaseUseCase createClassPassPurchase,
             GetOrderUseCase getOrder,
             SearchOrdersUseCase searchOrders
     ) {
         this.createPackagePurchase = createPackagePurchase;
+        this.createClassPassPurchase = createClassPassPurchase;
         this.getOrder = getOrder;
         this.searchOrders = searchOrders;
+    }
+
+    @PostMapping("/class-pass-purchase")
+    ApiResponse<OrderDetailResponse> createClassPassPurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreateClassPassPurchaseRequest request
+    ) {
+        CreateClassPassPurchaseCommand command = CreateClassPassPurchaseCommand.from(
+                request.memberCode(),
+                request.branchCode(),
+                request.packagePlanCode(),
+                request.quantity(),
+                idempotencyKey,
+                jwt.getSubject()
+        );
+        return ApiResponse.success(
+                "CLASS_PASS_PURCHASE_CREATED",
+                "Class-pass purchase order created without a contract",
+                OrderDetailResponse.fromDomain(createClassPassPurchase.handle(command))
+        );
     }
 
     @PostMapping("/package-purchase")

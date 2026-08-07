@@ -12,6 +12,7 @@ import com.gym.payment.application.view.OrderItemDetail;
 import com.gym.payment.domain.CustomerOrder;
 import com.gym.payment.domain.CustomerOrderItem;
 import com.gym.payment.domain.OrderItemType;
+import com.gym.payment.domain.OrderType;
 import com.gym.shared.error.DomainException;
 import org.springframework.stereotype.Component;
 
@@ -41,18 +42,14 @@ class OrderDetailAssembler {
         if (order.memberId() == null) {
             throw DomainException.notFound("Member reference is missing for order: " + order.code());
         }
-        if (order.contractId() == null) {
-            throw DomainException.notFound("Contract reference is missing for order: " + order.code());
-        }
         MemberRef member = memberDirectory.findRefById(order.memberId())
                 .orElseThrow(() -> DomainException.notFound(
                         "Member not found for order: " + order.code()
                 ));
-        ContractRef contract = contractDirectory.findRefById(order.contractId())
-                .orElseThrow(() -> DomainException.notFound(
-                        "Contract not found for order: " + order.code()
-                ));
-        List<OrderItemDetail> itemDetails = items.stream().map(this::toItemDetail).toList();
+        String contractCode = contractCode(order);
+        List<OrderItemDetail> itemDetails = items.stream()
+                .map(item -> toItemDetail(order.orderType(), item))
+                .toList();
         return new OrderDetail(
                 order.code(),
                 member.code(),
@@ -60,7 +57,7 @@ class OrderDetailAssembler {
                 branch.code(),
                 branch.name(),
                 order.orderType().name(),
-                contract.code(),
+                contractCode,
                 order.status().name(),
                 order.totalAmount(),
                 order.currency(),
@@ -70,9 +67,12 @@ class OrderDetailAssembler {
         );
     }
 
-    private OrderItemDetail toItemDetail(CustomerOrderItem item) {
+    private OrderItemDetail toItemDetail(OrderType orderType, CustomerOrderItem item) {
         String referenceCode = null;
-        if (item.itemType() == OrderItemType.PACKAGE) {
+        boolean packagePlanItem = item.itemType() == OrderItemType.PACKAGE
+                || (orderType == OrderType.CLASS_PASS
+                    && item.itemType() == OrderItemType.SESSION);
+        if (packagePlanItem) {
             if (item.referenceId() == null) {
                 throw DomainException.notFound(
                         "Package plan reference is missing for order item: " + item.id()
@@ -92,5 +92,21 @@ class OrderDetailAssembler {
                 item.unitPrice(),
                 item.lineAmount()
         );
+    }
+
+    private String contractCode(CustomerOrder order) {
+        if (order.contractId() == null) {
+            if (order.orderType() == OrderType.PACKAGE) {
+                throw DomainException.notFound(
+                        "Contract reference is missing for order: " + order.code()
+                );
+            }
+            return null;
+        }
+        return contractDirectory.findRefById(order.contractId())
+                .map(ContractRef::code)
+                .orElseThrow(() -> DomainException.notFound(
+                        "Contract not found for order: " + order.code()
+                ));
     }
 }

@@ -7,6 +7,7 @@ import com.gym.staff.application.view.StaffListItem;
 import com.gym.staff.domain.Staff;
 import com.gym.staff.domain.StaffAssignment;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,4 +23,12 @@ public interface ReadStaffPort {
     boolean existsById(long id);
 
     Optional<StaffRef> findRefById(long id);
+
+    List<StaffRef> findRefsByIds(Collection<Long> ids);
+
+    Optional<StaffRef> findActiveAssignedByEmployeeCode(
+            String employeeCode,
+            long branchId,
+            long roleId
+    );
 }

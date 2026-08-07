@@ -10,6 +10,7 @@ import com.gym.booking.application.port.out.WriteBookingPort;
 import com.gym.booking.application.view.BookingInterruptionDetail;
 import com.gym.booking.application.view.BookingResourceReassignmentDetail;
 import com.gym.booking.domain.Booking;
+import com.gym.booking.domain.BookingActionRoutingPolicy;
 import com.gym.booking.domain.BookingActorType;
 import com.gym.booking.domain.BookingEventType;
 import com.gym.booking.domain.BookingInterruptionDecision;
@@ -232,6 +233,7 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                 .orElseThrow(() -> DomainException.notFound(
                         "Booking not found: " + bookingCode
                 ));
+        BookingActionRoutingPolicy.requireGenericActionSupported(booking.type());
         BranchRef branch = branchDirectory.findRefById(booking.branchId())
                 .orElseThrow(() -> DomainException.conflict(
                         "Booking branch no longer exists: " + booking.branchId()

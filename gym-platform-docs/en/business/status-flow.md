@@ -122,11 +122,32 @@ Notes:
 ## Class Session Status
 
 ```text
-SCHEDULED -> OPEN_FOR_BOOKING -> FULL
+SCHEDULED -> OPEN_FOR_BOOKING
+OPEN_FOR_BOOKING -> FULL
+FULL -> OPEN_FOR_BOOKING
 OPEN_FOR_BOOKING -> ONGOING -> COMPLETED
+FULL -> ONGOING -> COMPLETED
 SCHEDULED -> CANCELLED
 OPEN_FOR_BOOKING -> CANCELLED
+FULL -> CANCELLED
 ```
+
+`FULL -> OPEN_FOR_BOOKING` occurs when a booking is cancelled and its slot is
+restored before the class starts.
+
+## Class Pass Status
+
+```text
+valid payment -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+```
+
+A class pass is created as `ACTIVE` only after its `CLASS_PASS` order is
+`PAID`. `USED_UP -> ACTIVE` occurs only when an eligible session is restored
+within the pass validity period; restoration after expiry moves it to
+`EXPIRED`.
 
 ## Private Room Status
 

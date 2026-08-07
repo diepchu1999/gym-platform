@@ -71,6 +71,7 @@ class PackagePlanQueryService implements
                 packagePlan.name(),
                 packagePlan.packageType().name(),
                 packagePlan.durationDays(),
+                packagePlan.totalSessions(),
                 packagePlan.price(),
                 packagePlan.currency(),
                 packagePlan.installmentAllowed(),

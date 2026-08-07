@@ -130,11 +130,31 @@ Ghi chú:
 ## Trạng thái Class Session
 
 ```text
-SCHEDULED -> OPEN_FOR_BOOKING -> FULL
+SCHEDULED -> OPEN_FOR_BOOKING
+OPEN_FOR_BOOKING -> FULL
+FULL -> OPEN_FOR_BOOKING
 OPEN_FOR_BOOKING -> ONGOING -> COMPLETED
+FULL -> ONGOING -> COMPLETED
 SCHEDULED -> CANCELLED
 OPEN_FOR_BOOKING -> CANCELLED
+FULL -> CANCELLED
 ```
+
+`FULL -> OPEN_FOR_BOOKING` xảy ra khi một booking được huỷ và slot được hoàn
+trước khi lớp bắt đầu.
+
+## Trạng thái Class Pass
+
+```text
+payment hợp lệ -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+```
+
+Class pass được tạo `ACTIVE` chỉ sau khi order `CLASS_PASS` đã `PAID`.
+`USED_UP -> ACTIVE` chỉ xảy ra khi một lượt đủ điều kiện được hoàn trong thời
+hạn pass; nếu pass đã hết hạn tại thời điểm hoàn thì chuyển sang `EXPIRED`.
 
 ## Trạng thái Private Room
 
