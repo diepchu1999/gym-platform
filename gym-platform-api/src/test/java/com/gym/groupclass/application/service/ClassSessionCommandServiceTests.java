@@ -7,6 +7,7 @@ import com.gym.branch.api.BranchRoomRef;
 import com.gym.groupclass.application.command.CreateClassSessionCommand;
 import com.gym.groupclass.application.port.out.ReadGroupClassPort;
 import com.gym.groupclass.application.port.out.WriteGroupClassPort;
+import com.gym.groupclass.domain.ClassSessionStatus;
 import com.gym.identity.api.RoleDirectory;
 import com.gym.identity.api.RoleRef;
 import com.gym.messaging.api.OutboxRecorder;
@@ -172,6 +173,46 @@ class ClassSessionCommandServiceTests {
     }
 
     @Test
+    void allowsClassRoomWithoutDeclaredCapacity() {
+        when(roomDirectory.findRefByBranchAndCode(BRANCH.code(), ROOM.code()))
+                .thenReturn(Optional.of(roomWithCapacity(null)));
+        stubSuccessfulInsert();
+
+        service.handle(command(20));
+
+        verify(writePort).insertSession(any());
+    }
+
+    @Test
+    void allowsClassWithinDeclaredRoomCapacity() {
+        when(roomDirectory.findRefByBranchAndCode(BRANCH.code(), ROOM.code()))
+                .thenReturn(Optional.of(roomWithCapacity(20)));
+        stubSuccessfulInsert();
+
+        service.handle(command(20));
+
+        verify(writePort).insertSession(any());
+    }
+
+    @Test
+    void rejectsClassAboveDeclaredRoomCapacity() {
+        when(roomDirectory.findRefByBranchAndCode(BRANCH.code(), ROOM.code()))
+                .thenReturn(Optional.of(roomWithCapacity(20)));
+
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> service.handle(command(30))
+        );
+
+        assertEquals(
+                "Class capacity 30 exceeds declared room capacity 20 for room ROOM-01. "
+                        + "Update the room capacity if the room really holds more.",
+                exception.getMessage()
+        );
+        verify(writePort, never()).insertSession(any());
+    }
+
+    @Test
     void rejectsStaffWithoutAnActiveInstructorAssignmentAtTheBranch() {
         when(staffDirectory.findActiveAssignedByEmployeeCode(
                 any(),
@@ -235,6 +276,10 @@ class ClassSessionCommandServiceTests {
     }
 
     private static CreateClassSessionCommand command() {
+        return command(20);
+    }
+
+    private static CreateClassSessionCommand command(int capacity) {
         return CreateClassSessionCommand.from(
                 CLASS_TYPE.code(),
                 BRANCH.code(),
@@ -242,9 +287,48 @@ class ClassSessionCommandServiceTests {
                 INSTRUCTOR.employeeCode(),
                 "2026-08-10T10:00:00+07:00",
                 "2026-08-10T11:00:00+07:00",
-                20,
+                capacity,
                 "subject"
         );
+    }
+
+    private static BranchRoomRef roomWithCapacity(Integer capacity) {
+        return new BranchRoomRef(
+                ROOM.id(),
+                ROOM.branchId(),
+                ROOM.branchCode(),
+                ROOM.code(),
+                ROOM.name(),
+                ROOM.roomType(),
+                ROOM.status(),
+                capacity
+        );
+    }
+
+    private void stubSuccessfulInsert() {
+        CreateClassSessionCommand command = command();
+        WriteGroupClassPort.InsertedClassSession inserted =
+                new WriteGroupClassPort.InsertedClassSession(9L, "GCS-000001");
+        when(writePort.insertSession(any())).thenReturn(inserted);
+        when(readPort.findSessionByCode(inserted.code())).thenReturn(Optional.of(
+                new ReadGroupClassPort.ClassSessionSource(
+                        inserted.id(),
+                        inserted.code(),
+                        CLASS_TYPE.id(),
+                        CLASS_TYPE.code(),
+                        CLASS_TYPE.name(),
+                        BRANCH.id(),
+                        ROOM.id(),
+                        INSTRUCTOR.id(),
+                        command.period().startTime(),
+                        command.period().endTime(),
+                        command.capacity(),
+                        0,
+                        ClassSessionStatus.SCHEDULED,
+                        command.period().startTime(),
+                        command.period().startTime()
+                )
+        ));
     }
 
     private static DataIntegrityViolationException constraintViolation(String constraint) {

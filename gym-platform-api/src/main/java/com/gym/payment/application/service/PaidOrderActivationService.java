@@ -14,13 +14,16 @@ import java.util.Map;
 class PaidOrderActivationService {
     private final PaidPackageActivationService packageActivation;
     private final PaidClassPassActivationService classPassActivation;
+    private final PaidPtSessionActivationService ptSessionActivation;
 
     PaidOrderActivationService(
             PaidPackageActivationService packageActivation,
-            PaidClassPassActivationService classPassActivation
+            PaidClassPassActivationService classPassActivation,
+            PaidPtSessionActivationService ptSessionActivation
     ) {
         this.packageActivation = packageActivation;
         this.classPassActivation = classPassActivation;
+        this.ptSessionActivation = ptSessionActivation;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -46,6 +49,13 @@ class PaidOrderActivationService {
                     order,
                     paymentId,
                     classPassPayment,
+                    activatedAt,
+                    additionalEventFields
+            );
+            case PreparedPtSessionPayment ptSessionPayment -> ptSessionActivation.activate(
+                    order,
+                    paymentId,
+                    ptSessionPayment,
                     activatedAt,
                     additionalEventFields
             );

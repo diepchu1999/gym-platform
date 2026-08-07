@@ -112,15 +112,26 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
                 command.keycloakUserId(),
                 SecurityPermission.BOOKING_MANAGE
         );
-        BookingLifecyclePolicy.requireCanStart(authorized.booking());
+        return start(authorized.booking(), authorized.staff().id());
+    }
+
+    @Override
+    @Transactional
+    public BookingRef start(BookingOwnedActionRequest request) {
+        Booking booking = requireOwnedBooking(request);
+        return toRef(start(booking, request.staffActorId()), booking.id());
+    }
+
+    private BookingActionDetail start(Booking booking, long staffActorId) {
+        BookingLifecyclePolicy.requireCanStart(booking);
         OffsetDateTime now = OffsetDateTime.now(clock);
         WriteBookingLifecyclePort.TransitionedBooking transitioned = lifecyclePort
-                .markInProgress(command.bookingCode())
-                .orElseThrow(() -> concurrentTransition(command.bookingCode()));
+                .markInProgress(booking.code())
+                .orElseThrow(() -> concurrentTransition(booking.code()));
         recordStaffEvent(
                 transitioned.id(),
                 BookingEventType.STARTED,
-                authorized.staff().id(),
+                staffActorId,
                 "Booking service started"
         );
         return actionDetail(transitioned, now, null);
@@ -134,15 +145,26 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
                 command.keycloakUserId(),
                 SecurityPermission.BOOKING_MANAGE
         );
-        BookingLifecyclePolicy.requireCanComplete(authorized.booking());
+        return complete(authorized.booking(), authorized.staff().id());
+    }
+
+    @Override
+    @Transactional
+    public BookingRef complete(BookingOwnedActionRequest request) {
+        Booking booking = requireOwnedBooking(request);
+        return toRef(complete(booking, request.staffActorId()), booking.id());
+    }
+
+    private BookingActionDetail complete(Booking booking, long staffActorId) {
+        BookingLifecyclePolicy.requireCanComplete(booking);
         OffsetDateTime now = OffsetDateTime.now(clock);
         WriteBookingLifecyclePort.TransitionedBooking transitioned = lifecyclePort
-                .markCompleted(command.bookingCode())
-                .orElseThrow(() -> concurrentTransition(command.bookingCode()));
+                .markCompleted(booking.code())
+                .orElseThrow(() -> concurrentTransition(booking.code()));
         recordStaffEvent(
                 transitioned.id(),
                 BookingEventType.COMPLETED,
-                authorized.staff().id(),
+                staffActorId,
                 "Booking service completed"
         );
         return actionDetail(transitioned, now, null);

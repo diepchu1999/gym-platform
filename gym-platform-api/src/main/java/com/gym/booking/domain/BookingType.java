@@ -7,6 +7,6 @@ public enum BookingType {
     MASSAGE;
 
     public boolean supportsOpaqueResourceBooking() {
-        return this != GROUP_CLASS;
+        return this == PRIVATE_ROOM || this == MASSAGE;
     }
 }

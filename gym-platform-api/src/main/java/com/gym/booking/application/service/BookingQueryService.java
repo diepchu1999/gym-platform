@@ -2,6 +2,7 @@ package com.gym.booking.application.service;
 
 import com.gym.booking.api.BookingDirectory;
 import com.gym.booking.api.BookingRef;
+import com.gym.booking.api.BookingScheduleRef;
 import com.gym.booking.application.port.in.GetBookingCalendarUseCase;
 import com.gym.booking.application.port.in.GetBookingUseCase;
 import com.gym.booking.application.port.in.SearchBookingsUseCase;
@@ -173,6 +174,22 @@ class BookingQueryService implements
                 .map(booking -> new BookingRef(
                         booking.id(),
                         booking.code(),
+                        booking.status().name()
+                ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<BookingScheduleRef> findScheduleByCode(String bookingCode) {
+        return readBookingPort.findByCode(bookingCode)
+                .map(booking -> new BookingScheduleRef(
+                        booking.id(),
+                        booking.code(),
+                        booking.type().name(),
+                        booking.memberId(),
+                        booking.branchId(),
+                        booking.period().startTime(),
+                        booking.period().endTime(),
                         booking.status().name()
                 ));
     }

@@ -70,7 +70,8 @@ class OrderDetailAssembler {
     private OrderItemDetail toItemDetail(OrderType orderType, CustomerOrderItem item) {
         String referenceCode = null;
         boolean packagePlanItem = item.itemType() == OrderItemType.PACKAGE
-                || (orderType == OrderType.CLASS_PASS
+                || ((orderType == OrderType.CLASS_PASS
+                    || orderType == OrderType.PT_SESSION)
                     && item.itemType() == OrderItemType.SESSION);
         if (packagePlanItem) {
             if (item.referenceId() == null) {

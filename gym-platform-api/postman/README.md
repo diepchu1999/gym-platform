@@ -12,6 +12,8 @@ Các bộ test tay end-to-end cho gym-platform.
   installment từ `DRAFT` đến `DISBURSED`.
 - `gym-group-class.postman_collection.json` — P6.A2: đặt lớp bằng pass/trial,
   hoàn lượt khi huỷ hợp lệ, roster và ba race bắt buộc.
+- `gym-pt-booking.postman_collection.json` — P6.B2: race giữ cùng slot PT và
+  race consume lượt cuối của PT pass.
 
 ## Chuẩn bị
 1. Hạ tầng (Postgres + Keycloak + Redis):
@@ -234,3 +236,36 @@ Booking mới phải cách thời điểm hiện tại ít nhất 30 phút theo 
 
 Collection phải được chạy trên fixture mới. Chạy lại riêng folder race khi dữ
 liệu cũ còn tồn tại sẽ không còn điều kiện ban đầu và kết quả không có ý nghĩa.
+
+## Chạy PT Booking P6.B
+
+1. Chạy app với `PAYMENT_PROVIDER_MOCK_SECRET` trùng biến `callbackSecret` trong
+   collection và bảo đảm Flyway đã apply đến V040. Nạp fixture trước **mỗi lần
+   chạy toàn bộ collection**:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/pt_booking_b2.sql
+   ```
+
+   Fixture giữ bộ race B2 gồm một branch, một hạng, hai PT, ba member và ba pass.
+   Với B3, fixture chỉ seed branch/staff/member/package plan rồi dọn dữ liệu lần
+   chạy trước; tier, trainer profile, mapping và pass đều được tạo qua API thật.
+2. Import `gym-pt-booking.postman_collection.json`, chạy folder `0` đến `5` theo
+   thứ tự. Folder `1` tạo hạng runtime, trainer, availability và mapping plan;
+   folder `2` bán hai pass qua order/payment, trong đó callback online lặp phải
+   trả cùng `ptSessionPassCode` và không tạo pass thứ hai.
+3. Folder `3` đặt và hoàn thành một buổi, nâng PT sang hạng mới, rồi kiểm BR-060:
+   pass cũ đã có buổi hoàn thành vẫn đặt được chính PT đó; pass cũ chưa có buổi
+   hoàn thành bị `400` với message hướng lễ tân mua pass hạng mới hoặc chọn PT
+   cùng hạng cũ. Booking grandfather sau đó được huỷ trước 10 giờ và phải hoàn
+   đúng một lượt pass.
+4. Folder `4` gửi đồng thời hai member, hai pass vào cùng PT/cùng giờ. Đúng một
+   request `200`; request còn lại `409` với message của `ex_resource_overlap`.
+5. Folder `5` gửi đồng thời cùng member/pass còn đúng một lượt tới hai PT ở hai
+   giờ không trùng nhau. Đúng một request thắng; request kia `409` từ atomic
+   consume pass, không phải member/resource overlap.
+
+Phải nạp lại fixture trước khi chạy lại collection hoặc riêng các folder race.
+Sau một lần chạy, pass, slot, tier mapping và lịch sử hoàn thành đã thay đổi nên
+chạy lại trên dữ liệu cũ không còn chứng minh đúng điều kiện ban đầu.

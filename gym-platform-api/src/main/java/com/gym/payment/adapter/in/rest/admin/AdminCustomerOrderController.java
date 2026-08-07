@@ -2,12 +2,15 @@ package com.gym.payment.adapter.in.rest.admin;
 
 import com.gym.payment.adapter.in.rest.admin.request.CreatePackagePurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.request.CreateClassPassPurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreatePtSessionPurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.response.OrderDetailResponse;
 import com.gym.payment.adapter.in.rest.admin.response.OrderListItemResponse;
 import com.gym.payment.application.command.CreatePackagePurchaseCommand;
 import com.gym.payment.application.command.CreateClassPassPurchaseCommand;
+import com.gym.payment.application.command.CreatePtSessionPurchaseCommand;
 import com.gym.payment.application.port.in.CreateClassPassPurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePackagePurchaseUseCase;
+import com.gym.payment.application.port.in.CreatePtSessionPurchaseUseCase;
 import com.gym.payment.application.port.in.GetOrderUseCase;
 import com.gym.payment.application.port.in.SearchOrdersUseCase;
 import com.gym.payment.application.query.GetOrderQuery;
@@ -30,19 +33,43 @@ import org.springframework.web.bind.annotation.RestController;
 class AdminCustomerOrderController {
     private final CreatePackagePurchaseUseCase createPackagePurchase;
     private final CreateClassPassPurchaseUseCase createClassPassPurchase;
+    private final CreatePtSessionPurchaseUseCase createPtSessionPurchase;
     private final GetOrderUseCase getOrder;
     private final SearchOrdersUseCase searchOrders;
 
     AdminCustomerOrderController(
             CreatePackagePurchaseUseCase createPackagePurchase,
             CreateClassPassPurchaseUseCase createClassPassPurchase,
+            CreatePtSessionPurchaseUseCase createPtSessionPurchase,
             GetOrderUseCase getOrder,
             SearchOrdersUseCase searchOrders
     ) {
         this.createPackagePurchase = createPackagePurchase;
         this.createClassPassPurchase = createClassPassPurchase;
+        this.createPtSessionPurchase = createPtSessionPurchase;
         this.getOrder = getOrder;
         this.searchOrders = searchOrders;
+    }
+
+    @PostMapping("/pt-session-purchase")
+    ApiResponse<OrderDetailResponse> createPtSessionPurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreatePtSessionPurchaseRequest request
+    ) {
+        CreatePtSessionPurchaseCommand command = CreatePtSessionPurchaseCommand.from(
+                request.memberCode(),
+                request.branchCode(),
+                request.packagePlanCode(),
+                request.quantity(),
+                idempotencyKey,
+                jwt.getSubject()
+        );
+        return ApiResponse.success(
+                "PT_SESSION_PURCHASE_CREATED",
+                "PT-session purchase order created without a contract",
+                OrderDetailResponse.fromDomain(createPtSessionPurchase.handle(command))
+        );
     }
 
     @PostMapping("/class-pass-purchase")

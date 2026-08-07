@@ -165,10 +165,10 @@ class BookingCommandServiceTests {
         return CreateBookingCommand.from(
                 "MEM-001",
                 "HCM-Q1",
-                "PT",
+                "PRIVATE_ROOM",
                 "2026-08-05T10:00:00+07:00",
                 "2026-08-05T11:30:00+07:00",
-                List.of(new CreateBookingCommand.ResourceInput("TRAINER", 9L)),
+                List.of(new CreateBookingCommand.ResourceInput("PRIVATE_ROOM", 9L)),
                 "subject"
         );
     }

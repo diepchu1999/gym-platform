@@ -10,24 +10,30 @@ import com.gym.payment.application.view.PaymentDetail;
 import com.gym.shared.error.DomainException;
 import com.gym.payment.domain.OrderType;
 import com.gym.payment.domain.PaymentStatus;
+import com.gym.pt.api.PtSessionPassDirectory;
+import com.gym.pt.api.PtSessionPassRef;
 import org.springframework.stereotype.Component;
 
 @Component
 class PaymentDetailAssembler {
     private final ContractDirectory contractDirectory;
     private final ClassPassDirectory classPassDirectory;
+    private final PtSessionPassDirectory ptSessionPassDirectory;
 
     PaymentDetailAssembler(
             ContractDirectory contractDirectory,
-            ClassPassDirectory classPassDirectory
+            ClassPassDirectory classPassDirectory,
+            PtSessionPassDirectory ptSessionPassDirectory
     ) {
         this.contractDirectory = contractDirectory;
         this.classPassDirectory = classPassDirectory;
+        this.ptSessionPassDirectory = ptSessionPassDirectory;
     }
 
     PaymentDetail toDetail(ReadPaymentPort.PaymentSource source, BranchRef branch) {
         String contractCode = contractCode(source);
         String classPassCode = classPassCode(source);
+        String ptSessionPassCode = ptSessionPassCode(source);
         return new PaymentDetail(
                 source.payment().code(),
                 source.orderCode(),
@@ -35,6 +41,7 @@ class PaymentDetailAssembler {
                 branch.name(),
                 contractCode,
                 classPassCode,
+                ptSessionPassCode,
                 source.payment().method().name(),
                 source.payment().status().name(),
                 source.payment().provider(),
@@ -78,5 +85,22 @@ class PaymentDetailAssembler {
             );
         }
         return classPass == null ? null : classPass.code();
+    }
+
+    private String ptSessionPassCode(ReadPaymentPort.PaymentSource source) {
+        if (source.orderType() != OrderType.PT_SESSION) {
+            return null;
+        }
+        PtSessionPassRef sessionPass = ptSessionPassDirectory.findBySourceOrderId(
+                        source.payment().orderId()
+                )
+                .orElse(null);
+        if (sessionPass == null && source.payment().status() == PaymentStatus.PAID) {
+            throw DomainException.notFound(
+                    "PT session pass is missing for paid payment: "
+                            + source.payment().code()
+            );
+        }
+        return sessionPass == null ? null : sessionPass.code();
     }
 }

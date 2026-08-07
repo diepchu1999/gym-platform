@@ -94,6 +94,8 @@ BR-034: Customer can pay online or at counter based on 1-session PT price.
 
 BR-035: PT rating must be anonymous to PT but visible to manager for internal handling.
 
+BR-060: When a trainer is promoted to a new tier, a PT pass from the previous tier may continue to book that trainer if that same pass already has at least one completed session with the trainer. Existing bookings are unaffected. Without a completed session, the member must use a pass for the new tier or select another trainer within the pass tier. This grandfathered entitlement ends when the pass is exhausted or expires.
+
 ## Private Room
 
 BR-036: Private room is a limited resource and must be booked by hour.

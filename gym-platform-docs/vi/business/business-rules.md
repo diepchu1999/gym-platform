@@ -97,6 +97,8 @@ BR-034: Khách thanh toán online hoặc tại quầy theo giá 1 buổi PT.
 
 BR-035: Đánh giá PT phải ẩn danh với PT nhưng quản lý thấy được để xử lý nội bộ.
 
+BR-060: Khi một PT được nâng lên hạng mới, pass PT thuộc hạng cũ vẫn được tiếp tục dùng để đặt chính PT đó nếu chính pass này đã có ít nhất một buổi tập hoàn thành với PT đó. Các booking đã tạo không bị ảnh hưởng. Nếu chưa có buổi nào hoàn thành, khách phải dùng pass thuộc hạng mới hoặc chọn PT khác thuộc hạng của pass. Quyền tiếp tục này kết thúc khi pass hết lượt hoặc hết hiệu lực.
+
 ## Private Room
 
 BR-036: Private room là tài nguyên giới hạn và phải đặt theo giờ.

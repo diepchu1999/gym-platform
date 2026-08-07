@@ -92,6 +92,17 @@ Class Booking Detail:
 Các action ghi generic của booking từ chối `GROUP_CLASS`; module group class gọi
 cổng hẹp `booking.api` để giữ booking và sổ entitlement trong cùng transaction.
 
+## Ghi chú kỹ thuật
+
+Khi xếp lớp, nếu phòng đã khai `capacity` thì sức chứa lớp không được vượt quá
+con số đó. Nếu `branch_room.capacity` là `NULL`, hệ thống không suy diễn hoặc áp
+dụng sức chứa mặc định. Kiểm tra này bảo đảm dữ liệu lớp nhất quán với dữ liệu
+phòng đã khai và được thực hiện tại service, không phải bằng constraint chéo
+schema.
+
+TODO (module branch): nếu capacity phòng bị giảm xuống dưới sức chứa của các lớp
+đã xếp, các lớp cũ hiện không tự động trở thành không hợp lệ.
+
 ## Race Conditions
 - Slot cuối bị hai member đặt.
 - Cùng buổi class pass bị trừ hai lần.

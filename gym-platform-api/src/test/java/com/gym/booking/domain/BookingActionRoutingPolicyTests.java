@@ -27,9 +27,22 @@ class BookingActionRoutingPolicyTests {
 
     @Test
     void permitsGenericActionsForResourceBookingVerticals() {
-        EnumSet.complementOf(EnumSet.of(BookingType.GROUP_CLASS))
+        EnumSet.complementOf(EnumSet.of(BookingType.GROUP_CLASS, BookingType.PT))
                 .forEach(type -> assertDoesNotThrow(
                         () -> BookingActionRoutingPolicy.requireGenericActionSupported(type)
                 ));
+    }
+
+    @Test
+    void routesPtActionsToTheOwningVertical() {
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> BookingActionRoutingPolicy.requireGenericActionSupported(BookingType.PT)
+        );
+
+        assertEquals(
+                "PT booking actions must use the PT endpoints",
+                exception.getMessage()
+        );
     }
 }

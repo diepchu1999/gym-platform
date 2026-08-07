@@ -8,19 +8,23 @@ import org.springframework.stereotype.Component;
 class OrderPaymentPreparationService {
     private final PackagePaymentPreparationService packagePreparation;
     private final ClassPassPaymentPreparationService classPassPreparation;
+    private final PtSessionPaymentPreparationService ptSessionPreparation;
 
     OrderPaymentPreparationService(
             PackagePaymentPreparationService packagePreparation,
-            ClassPassPaymentPreparationService classPassPreparation
+            ClassPassPaymentPreparationService classPassPreparation,
+            PtSessionPaymentPreparationService ptSessionPreparation
     ) {
         this.packagePreparation = packagePreparation;
         this.classPassPreparation = classPassPreparation;
+        this.ptSessionPreparation = ptSessionPreparation;
     }
 
     PreparedOrderPayment prepare(CustomerOrder order) {
         return switch (order.orderType()) {
             case PACKAGE -> packagePreparation.prepare(order);
             case CLASS_PASS -> classPassPreparation.prepare(order);
+            case PT_SESSION -> ptSessionPreparation.prepare(order);
             default -> throw DomainException.validation(
                     "Payment does not support orderType=" + order.orderType()
             );

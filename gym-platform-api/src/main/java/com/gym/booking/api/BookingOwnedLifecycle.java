@@ -9,5 +9,9 @@ public interface BookingOwnedLifecycle {
 
     BookingRef markNoShow(BookingOwnedActionRequest request);
 
+    BookingRef start(BookingOwnedActionRequest request);
+
+    BookingRef complete(BookingOwnedActionRequest request);
+
     BookingCancellationRef cancel(BookingOwnedCancellationRequest request);
 }

@@ -156,6 +156,21 @@ Class pass được tạo `ACTIVE` chỉ sau khi order `CLASS_PASS` đã `PAID`.
 `USED_UP -> ACTIVE` chỉ xảy ra khi một lượt đủ điều kiện được hoàn trong thời
 hạn pass; nếu pass đã hết hạn tại thời điểm hoàn thì chuyển sang `EXPIRED`.
 
+## Trạng thái PT Session Pass
+
+```text
+payment hợp lệ -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+ACTIVE -> CANCELLED
+```
+
+P6.B2 consume một lượt trước khi tạo booking PT `CONFIRMED`. `USED_UP -> ACTIVE`
+chỉ xảy ra khi booking được huỷ đủ điều kiện hoàn lượt và pass còn hiệu lực;
+nếu đã hết hạn thì pass chuyển `EXPIRED`. `NO_SHOW`, `ABORTED` và huỷ không đủ
+điều kiện không hoàn lượt.
+
 ## Trạng thái Private Room
 
 ```text

@@ -181,7 +181,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"memberCode\": \"{{memberACode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"bookingType\": \"PT\",\n  \"startTime\": \"{{basicStart}}\",\n  \"endTime\": \"{{basicEnd}}\",\n  \"resources\": [{ \"resourceType\": \"TRAINER\", \"resourceId\": 991000 }]\n}"
+              "raw": "{\n  \"memberCode\": \"{{memberACode}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"bookingType\": \"PRIVATE_ROOM\",\n  \"startTime\": \"{{basicStart}}\",\n  \"endTime\": \"{{basicEnd}}\",\n  \"resources\": [{ \"resourceType\": \"PRIVATE_ROOM\", \"resourceId\": 991000 }]\n}"
             },
             "url": "{{baseUrl}}/api/v1/admin/bookings"
           }
@@ -232,7 +232,7 @@
           ],
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/v1/admin/bookings?branchCode={{branchCode}}&memberCode={{memberACode}}&resourceType=TRAINER&resourceId=991000&page=1&size=20"
+            "url": "{{baseUrl}}/api/v1/admin/bookings?branchCode={{branchCode}}&memberCode={{memberACode}}&resourceType=PRIVATE_ROOM&resourceId=991000&page=1&size=20"
           }
         },
         {
@@ -254,7 +254,7 @@
           ],
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/v1/admin/bookings/calendar?branchCode={{branchCode}}&fromTime={{basicStart}}&toTime={{basicEnd}}&resourceType=TRAINER&resourceId=991000"
+            "url": "{{baseUrl}}/api/v1/admin/bookings/calendar?branchCode={{branchCode}}&fromTime={{basicStart}}&toTime={{basicEnd}}&resourceType=PRIVATE_ROOM&resourceId=991000"
           }
         }
       ]
@@ -558,7 +558,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"TRAINER_EMERGENCY\",\n  \"resourceType\": \"TRAINER\",\n  \"currentResourceId\": 992105,\n  \"replacementResourceId\": 992106\n}"
+              "raw": "{\n  \"reason\": \"TRAINER_EMERGENCY\",\n  \"resourceType\": \"PRIVATE_ROOM\",\n  \"currentResourceId\": 992105,\n  \"replacementResourceId\": 992106\n}"
             },
             "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-REASSIGN/reassign-resource"
           }
@@ -586,7 +586,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reason\": \"TRAINER_EMERGENCY\",\n  \"resourceType\": \"TRAINER\",\n  \"currentResourceId\": 992105,\n  \"replacementResourceId\": 992107\n}"
+              "raw": "{\n  \"reason\": \"TRAINER_EMERGENCY\",\n  \"resourceType\": \"PRIVATE_ROOM\",\n  \"currentResourceId\": 992105,\n  \"replacementResourceId\": 992107\n}"
             },
             "url": "{{baseUrl}}/api/v1/admin/bookings/BKG-INT-REASSIGN/reassign-resource"
           }

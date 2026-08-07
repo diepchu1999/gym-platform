@@ -7,9 +7,11 @@ public final class BookingActionRoutingPolicy {
     }
 
     public static void requireGenericActionSupported(BookingType bookingType) {
-        if (bookingType == BookingType.GROUP_CLASS) {
+        if (bookingType == BookingType.GROUP_CLASS || bookingType == BookingType.PT) {
             throw DomainException.validation(
-                    "GROUP_CLASS booking actions must use the group-class endpoints"
+                    bookingType + " booking actions must use the "
+                            + (bookingType == BookingType.PT ? "PT" : "group-class")
+                            + " endpoints"
             );
         }
     }

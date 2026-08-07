@@ -88,7 +88,11 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
                 .orElseThrow(() -> DomainException.validation(
                         "classTypeCode not found: " + command.classTypeCode()
                 ));
-        BranchRoomRef room = requireUsableClassRoom(branch, command.roomCode());
+        BranchRoomRef room = requireUsableClassRoom(
+                branch,
+                command.roomCode(),
+                command.capacity()
+        );
         StaffRef instructor = requireInstructor(
                 command.instructorEmployeeCode(),
                 branch.id()
@@ -188,7 +192,11 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
         return branch;
     }
 
-    private BranchRoomRef requireUsableClassRoom(BranchRef branch, String roomCode) {
+    private BranchRoomRef requireUsableClassRoom(
+            BranchRef branch,
+            String roomCode,
+            int classCapacity
+    ) {
         BranchRoomRef room = roomDirectory.findRefByBranchAndCode(branch.code(), roomCode)
                 .orElseThrow(() -> DomainException.validation(
                         "roomCode not found at branch " + branch.code() + ": " + roomCode
@@ -201,6 +209,14 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
         if (!AVAILABLE.equals(room.status())) {
             throw DomainException.validation(
                     "Class room is not available: " + room.code()
+            );
+        }
+        if (room.capacity() != null && classCapacity > room.capacity()) {
+            throw DomainException.validation(
+                    "Class capacity " + classCapacity
+                            + " exceeds declared room capacity " + room.capacity()
+                            + " for room " + room.code()
+                            + ". Update the room capacity if the room really holds more."
             );
         }
         return room;

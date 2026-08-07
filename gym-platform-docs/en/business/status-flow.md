@@ -149,6 +149,21 @@ A class pass is created as `ACTIVE` only after its `CLASS_PASS` order is
 within the pass validity period; restoration after expiry moves it to
 `EXPIRED`.
 
+## PT Session Pass Status
+
+```text
+valid payment -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+ACTIVE -> CANCELLED
+```
+
+P6.B2 consumes one session before creating the `CONFIRMED` PT booking.
+`USED_UP -> ACTIVE` occurs only when an eligible cancellation restores a
+session while the pass is valid; an expired pass moves to `EXPIRED`. `NO_SHOW`,
+`ABORTED`, and ineligible cancellations do not restore a session.
+
 ## Private Room Status
 
 ```text

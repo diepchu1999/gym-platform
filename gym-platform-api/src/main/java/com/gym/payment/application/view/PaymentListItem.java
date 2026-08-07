@@ -10,6 +10,7 @@ public record PaymentListItem(
         String branchCode,
         String contractCode,
         String classPassCode,
+        String ptSessionPassCode,
         String paymentMethod,
         String paymentStatus,
         String provider,

@@ -80,7 +80,7 @@ WITH active_branch AS (
         payment_status
     )
     SELECT fixture.booking_code,
-           'PT',
+           'PRIVATE_ROOM',
            member.id,
            active_branch.id,
            now() - interval '30 minutes',
@@ -100,7 +100,7 @@ INSERT INTO booking.booking_resource_slot (
     end_time
 )
 SELECT inserted.id,
-       'TRAINER',
+       'PRIVATE_ROOM',
        fixture.resource_id,
        inserted.start_time,
        inserted.end_time

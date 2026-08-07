@@ -120,6 +120,16 @@ Class Booking Detail:
 Generic booking write actions reject `GROUP_CLASS`; the group-class module calls
 narrow `booking.api` ports so booking and entitlement records stay in one transaction.
 
+## Technical Notes
+
+When scheduling a class, its capacity must not exceed the room's declared
+`capacity`. If `branch_room.capacity` is `NULL`, the system neither infers nor
+applies a default capacity. This service-level check keeps class data consistent
+with the declared room data without introducing a cross-schema constraint.
+
+TODO (branch module): if a room capacity is later reduced below the capacity of
+existing scheduled classes, those classes are not automatically invalidated.
+
 ## Race Conditions
 
 - Last slot booked by two members.
