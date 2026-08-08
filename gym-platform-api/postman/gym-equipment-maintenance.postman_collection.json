@@ -1,0 +1,314 @@
+{
+  "info": {
+    "name": "Gym Platform - P7.D Equipment Maintenance",
+    "description": "Equipment assets, staff/member issue reporting, guarded maintenance lifecycle, and history smoke test.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(json.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Asset and lifecycle",
+      "item": [
+        {
+          "name": "Create equipment asset",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('asset starts ACTIVE with business code', () => { pm.response.to.have.status(200); pm.expect(data.assetCode).to.match(/^EQA-\\d{6}$/); pm.expect(data.status).to.eql('ACTIVE'); pm.expect(data.branchCode).to.eql(pm.collectionVariables.get('branchCode')); });",
+                  "pm.collectionVariables.set('assetCode', data.assetCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"branchCode\":\"{{branchCode}}\",\"name\":\"P7D Treadmill\",\"category\":\"CARDIO\",\"roomCode\":\"{{roomCode}}\",\"area\":\"Floor 1\",\"purchaseDate\":\"2026-01-10\",\"supplier\":\"P7D Supplier\",\"nextMaintenanceDate\":\"2026-12-01\",\"qrCode\":\"P7D-QR-{{$timestamp}}\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/assets"
+          }
+        },
+        {
+          "name": "Staff reports issue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('staff report creates NEW ticket', () => { pm.response.to.have.status(200); pm.expect(data.ticketCode).to.match(/^MTK-\\d{6}$/); pm.expect(data.reporterType).to.eql('STAFF'); pm.expect(data.status).to.eql('NEW'); });",
+                  "pm.collectionVariables.set('ticketCode', data.ticketCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"issueDescription\":\"Belt stops under load\",\"priority\":\"HIGH\",\"imageKey\":\"equipment/p7d/treadmill.jpg\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/assets/{{assetCode}}/issues/staff"
+          }
+        },
+        {
+          "name": "Assign maintenance staff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('ticket is assigned to maintenance staff', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('ASSIGNED'); pm.expect(data.assignedToEmployeeCode).to.eql(pm.collectionVariables.get('maintenanceStaffCode')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"assigneeEmployeeCode\":\"{{maintenanceStaffCode}}\",\"note\":\"Assigned for diagnosis\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/maintenance-tickets/{{ticketCode}}/assign"
+          }
+        },
+        {
+          "name": "Start maintenance",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ticket enters IN_PROGRESS', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.status).to.eql('IN_PROGRESS'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"note\":\"Diagnosis started\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/maintenance-tickets/{{ticketCode}}/start"
+          }
+        },
+        {
+          "name": "Wait for customer confirmation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('mandatory WAITING_CUSTOMER step is reached', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.status).to.eql('WAITING_CUSTOMER'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"note\":\"Repair completed, waiting for operational check\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/maintenance-tickets/{{ticketCode}}/wait-for-customer"
+          }
+        },
+        {
+          "name": "Resolve and reactivate equipment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('ticket resolves with server state', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('RESOLVED'); pm.expect(data.resolution).to.eql('Replaced drive belt'); pm.expect(Number(data.cost)).to.eql(350000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"resolution\":\"Replaced drive belt\",\"cost\":350000,\"resolvedEquipmentStatus\":\"ACTIVE\",\"note\":\"Load test passed\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/maintenance-tickets/{{ticketCode}}/resolve"
+          }
+        },
+        {
+          "name": "Close resolved ticket",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ticket is terminal CLOSED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.status).to.eql('CLOSED'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"note\":\"Ticket accepted and closed\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/maintenance-tickets/{{ticketCode}}/close"
+          }
+        },
+        {
+          "name": "Member report entered by reception",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('member and data-entry staff are both visible', () => { pm.response.to.have.status(200); pm.expect(data.reporterType).to.eql('MEMBER'); pm.expect(data.reporterCode).to.eql(pm.collectionVariables.get('memberCode')); pm.expect(data.enteredByEmployeeCode).to.be.a('string'); });",
+                  "pm.collectionVariables.set('memberTicketCode', data.ticketCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberCode\":\"{{memberCode}}\",\"issueDescription\":\"Member heard an abnormal noise\",\"priority\":\"MEDIUM\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/equipment/assets/{{assetCode}}/issues/member"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Read models",
+      "item": [
+        {
+          "name": "Search branch tickets",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data; pm.test('paged ticket search returns both business codes', () => { pm.response.to.have.status(200); pm.expect(data.total).to.be.at.least(2); pm.expect(data.items.some(x => x.ticketCode === pm.collectionVariables.get('ticketCode'))).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/equipment/maintenance-tickets?branchCode={{branchCode}}&assetCode={{assetCode}}&page=1&size=20"
+          }
+        },
+        {
+          "name": "Search maintenance history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data; pm.test('every action left history', () => { pm.response.to.have.status(200); pm.expect(data.total).to.be.at.least(8); pm.expect(data.items.some(x => x.action === 'MAINTENANCE_RESOLVED')).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/equipment/maintenance-history?branchCode={{branchCode}}&assetCode={{assetCode}}&page=1&size=50"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "change-me" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "" },
+    { "key": "roomCode", "value": "" },
+    { "key": "memberCode", "value": "" },
+    { "key": "maintenanceStaffCode", "value": "" },
+    { "key": "assetCode", "value": "" },
+    { "key": "ticketCode", "value": "" },
+    { "key": "memberTicketCode", "value": "" }
+  ]
+}
