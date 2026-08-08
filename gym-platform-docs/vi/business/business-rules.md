@@ -150,6 +150,8 @@ BR-050: Pantry bán cho mọi thành viên trong khung 06:00–22:00.
 
 BR-051: Đồ ăn/uống pantry nên hỗ trợ hạn dùng và theo dõi batch/lô.
 
+BR-064: Với sản phẩm theo dõi theo lô, hệ thống không được bán, chuyển kho hay cấp phát từ lô có ngày hết hạn trước ngày giao dịch, xác định theo múi giờ Asia/Ho_Chi_Minh. Lô không khai báo ngày hết hạn được xem là không có hạn sử dụng và không bị chặn bởi quy tắc này. Quy tắc này không áp dụng cho thao tác điều chỉnh tồn kho nhằm huỷ bỏ hàng hết hạn: nhân viên vẫn phải xuất được hàng hết hạn ra khỏi tồn kho kèm lý do.
+
 ## Thiết bị
 
 BR-052: Thiết bị được theo dõi theo chi nhánh, khu vực/phòng, trạng thái, số lượng hoặc mã tài sản, và lịch sử bảo trì.

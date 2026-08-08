@@ -16,7 +16,8 @@ BR-005: Trial package is free for 7 days.
 
 BR-006: Trial requires approved CCCD KYC before activation.
 
-BR-007: One CCCD can use trial only once.
+BR-007: One CCCD can be used for a trial only once; additionally, each member can
+receive a trial only once, even if another CCCD could be used.
 
 BR-008: Trial allows 1 gym check-in per day.
 
@@ -147,6 +148,8 @@ BR-049: Selling product or pantry item must deduct stock atomically.
 BR-050: Pantry sells to all members from 06:00 to 22:00.
 
 BR-051: Pantry food/drink items should support expiry date and batch/lot tracking.
+
+BR-064: For batch-tracked products, the system must not sell, transfer, or issue stock from a batch whose expiry date is earlier than the transaction date, determined in the Asia/Ho_Chi_Minh time zone. A batch without an expiry date is treated as having no expiry and is not blocked by this rule. This rule does not apply to stock adjustments that write off expired goods: staff must still be able to remove expired stock with a recorded reason.
 
 ## Equipment
 
