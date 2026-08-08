@@ -1,0 +1,411 @@
+{
+  "info": {
+    "name": "Gym Platform - P7.C Inventory Sale",
+    "description": "Counter-only POS/pantry sales, final-stock race, and FEFO smoke tests. Run postman/fixtures/inventory_sale_c.sql first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(json.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Counter-only POS and pantry",
+      "item": [
+        {
+          "name": "Create server-priced POS order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('POS order uses server price', () => { pm.response.to.have.status(200); pm.expect(data.orderType).to.eql('POS_PRODUCT'); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(Number(data.totalAmount)).to.eql(40000); pm.expect(data.currency).to.eql('VND'); pm.expect(data.items[0].referenceCode).to.eql('SKU-P7C-POS'); pm.expect(Number(data.items[0].unitPrice)).to.eql(20000); });",
+                  "pm.collectionVariables.set('posOrderCode', data.orderCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-pos-order-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberCode\":\"MEM-P7C-SALE\",\"branchCode\":\"BR-P7C\",\"items\":[{\"productSku\":\"SKU-P7C-POS\",\"quantity\":2}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pos-purchase"
+          }
+        },
+        {
+          "name": "Pay POS order at counter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('POS payment commits with inventory sale', () => { pm.response.to.have.status(200); pm.expect(data.orderCode).to.eql(pm.collectionVariables.get('posOrderCode')); pm.expect(data.paymentMethod).to.eql('COUNTER_CASH'); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(Number(data.amount)).to.eql(40000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-pos-payment-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"paymentMethod\":\"COUNTER_CASH\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{posOrderCode}}/payments/counter"
+          }
+        },
+        {
+          "name": "Create pantry order inside business window",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('PANTRY order uses server price', () => { pm.response.to.have.status(200); pm.expect(data.orderType).to.eql('PANTRY'); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(Number(data.totalAmount)).to.eql(15000); pm.expect(data.items[0].referenceCode).to.eql('SKU-P7C-PANTRY'); });",
+                  "pm.collectionVariables.set('pantryOrderCode', data.orderCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-pantry-order-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberCode\":\"MEM-P7C-SALE\",\"branchCode\":\"BR-P7C\",\"items\":[{\"productSku\":\"SKU-P7C-PANTRY\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pantry-purchase"
+          }
+        },
+        {
+          "name": "Pay pantry order at counter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('PANTRY payment is paid synchronously', () => { pm.response.to.have.status(200); pm.expect(data.orderCode).to.eql(pm.collectionVariables.get('pantryOrderCode')); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(Number(data.amount)).to.eql(15000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-pantry-payment-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"paymentMethod\":\"COUNTER_CARD\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{pantryOrderCode}}/payments/counter"
+          }
+        },
+        {
+          "name": "Create order used to prove online sale is closed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data; pm.test('order awaits counter payment', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('PENDING_PAYMENT'); }); pm.collectionVariables.set('onlineClosedOrderCode', data.orderCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-online-closed-order-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberCode\":\"MEM-P7C-SALE\",\"branchCode\":\"BR-P7C\",\"items\":[{\"productSku\":\"SKU-P7C-POS\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pos-purchase"
+          }
+        },
+        {
+          "name": "Online payment is rejected before creating payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('inventory sale is counter-only', () => { pm.response.to.have.status(400); pm.expect(json.message).to.eql('POS and pantry orders support counter payment only'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-online-must-fail-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"provider\":\"MOCK\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{onlineClosedOrderCode}}/payments/online"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Last-stock race",
+      "item": [
+        {
+          "name": "Create first order for the final item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data; pm.test('race order A created', () => pm.response.to.have.status(200)); pm.collectionVariables.set('raceOrderA', data.orderCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-race-order-a" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberCode\":\"MEM-P7C-SALE\",\"branchCode\":\"BR-P7C\",\"items\":[{\"productSku\":\"SKU-P7C-LAST\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pos-purchase"
+          }
+        },
+        {
+          "name": "Create second order for the final item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data; pm.test('race order B created before stock is consumed', () => pm.response.to.have.status(200)); pm.collectionVariables.set('raceOrderB', data.orderCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-race-order-b" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberCode\":\"MEM-P7C-SALE\",\"branchCode\":\"BR-P7C\",\"items\":[{\"productSku\":\"SKU-P7C-LAST\",\"quantity\":1}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pos-purchase"
+          }
+        },
+        {
+          "name": "Two counter payments race for the final item",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.collectionVariables.get('token');",
+                  "const pay = (orderCode, key) => new Promise((resolve, reject) => pm.sendRequest({ url: pm.variables.replaceIn(`{{baseUrl}}/api/v1/admin/orders/${orderCode}/payments/counter`), method: 'POST', header: { 'Content-Type': 'application/json', 'Idempotency-Key': key, Authorization: `Bearer ${token}` }, body: { mode: 'raw', raw: JSON.stringify({ paymentMethod: 'COUNTER_CASH' }) } }, (error, response) => error ? reject(error) : resolve(response)));",
+                  "Promise.all([pay(pm.collectionVariables.get('raceOrderA'), 'p7-c-race-payment-a'), pay(pm.collectionVariables.get('raceOrderB'), 'p7-c-race-payment-b')]).then(responses => { pm.test('exactly one counter payment commits', () => { pm.expect(responses.map(r => r.code).sort()).to.eql([200, 409]); const conflict = responses.find(r => r.code === 409).json(); pm.expect(conflict.message).to.include('Insufficient stock for product SKU-P7C-LAST'); }); }).catch(error => pm.test('stock race completed', () => { throw error; }));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" }
+        },
+        {
+          "name": "Final stock is zero and never negative",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const items = pm.response.json().data.items;",
+                  "pm.test('guarded decrement leaves exact zero', () => { pm.response.to.have.status(200); pm.expect(items).to.have.length(1); pm.expect(items[0].productSku).to.eql('SKU-P7C-LAST'); pm.expect(items[0].quantity).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/inventory/stock?branchCode=BR-P7C&keyword=SKU-P7C-LAST"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Batch FEFO",
+      "item": [
+        {
+          "name": "Create tracked-product order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data; pm.test('tracked order snapshots three units', () => { pm.response.to.have.status(200); pm.expect(Number(data.totalAmount)).to.eql(90000); }); pm.collectionVariables.set('fefoOrderCode', data.orderCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-fefo-order-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"memberCode\":\"MEM-P7C-SALE\",\"branchCode\":\"BR-P7C\",\"items\":[{\"productSku\":\"SKU-P7C-FEFO\",\"quantity\":3}]}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pos-purchase"
+          }
+        },
+        {
+          "name": "Counter payment deducts tracked stock",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data; pm.test('tracked sale paid', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(Number(data.amount)).to.eql(90000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p7-c-fefo-payment-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"paymentMethod\":\"COUNTER_CARD\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{fefoOrderCode}}/payments/counter"
+          }
+        },
+        {
+          "name": "Nearest expiry is consumed before later and no-expiry batches",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const rows = pm.response.json().data.items; const byBatch = Object.fromEntries(rows.map(row => [row.batchNo, row.quantity]));",
+                  "pm.test('FEFO state is exact', () => { pm.response.to.have.status(200); pm.expect(byBatch['P7C-NEAREST']).to.eql(0); pm.expect(byBatch['P7C-LATER']).to.eql(2); pm.expect(byBatch['P7C-NO-EXPIRY']).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/inventory/batches?branchCode=BR-P7C&productSku=SKU-P7C-FEFO&size=20"
+          }
+        },
+        {
+          "name": "Aggregate stock matches remaining batch total",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const item = pm.response.json().data.items[0]; pm.test('aggregate remains consistent with batches', () => { pm.response.to.have.status(200); pm.expect(item.productSku).to.eql('SKU-P7C-FEFO'); pm.expect(item.quantity).to.eql(3); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/inventory/stock?branchCode=BR-P7C&keyword=SKU-P7C-FEFO"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "posOrderCode", "value": "" },
+    { "key": "pantryOrderCode", "value": "" },
+    { "key": "onlineClosedOrderCode", "value": "" },
+    { "key": "raceOrderA", "value": "" },
+    { "key": "raceOrderB", "value": "" },
+    { "key": "fefoOrderCode", "value": "" }
+  ]
+}

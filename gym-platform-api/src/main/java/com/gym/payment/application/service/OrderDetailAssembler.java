@@ -5,6 +5,8 @@ import com.gym.contract.api.ContractDirectory;
 import com.gym.contract.api.ContractRef;
 import com.gym.member.api.MemberDirectory;
 import com.gym.member.api.MemberRef;
+import com.gym.inventory.api.InventoryProductDirectory;
+import com.gym.inventory.api.InventoryProductRef;
 import com.gym.massage.api.MassagePaymentDirectory;
 import com.gym.membership.api.PackagePlanDirectory;
 import com.gym.membership.api.PackagePlanRef;
@@ -19,6 +21,9 @@ import com.gym.shared.error.DomainException;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 class OrderDetailAssembler {
@@ -27,19 +32,22 @@ class OrderDetailAssembler {
     private final PackagePlanDirectory packagePlanDirectory;
     private final PrivateRoomPaymentDirectory privateRoomDirectory;
     private final MassagePaymentDirectory massageDirectory;
+    private final InventoryProductDirectory inventoryProducts;
 
     OrderDetailAssembler(
             MemberDirectory memberDirectory,
             ContractDirectory contractDirectory,
             PackagePlanDirectory packagePlanDirectory,
             PrivateRoomPaymentDirectory privateRoomDirectory,
-            MassagePaymentDirectory massageDirectory
+            MassagePaymentDirectory massageDirectory,
+            InventoryProductDirectory inventoryProducts
     ) {
         this.memberDirectory = memberDirectory;
         this.contractDirectory = contractDirectory;
         this.packagePlanDirectory = packagePlanDirectory;
         this.privateRoomDirectory = privateRoomDirectory;
         this.massageDirectory = massageDirectory;
+        this.inventoryProducts = inventoryProducts;
     }
 
     OrderDetail toDetail(
@@ -55,8 +63,9 @@ class OrderDetailAssembler {
                         "Member not found for order: " + order.code()
                 ));
         String contractCode = contractCode(order);
+        Map<Long, InventoryProductRef> saleProducts = saleProducts(order, items);
         List<OrderItemDetail> itemDetails = items.stream()
-                .map(item -> toItemDetail(order.orderType(), item))
+                .map(item -> toItemDetail(order.orderType(), item, saleProducts))
                 .toList();
         return new OrderDetail(
                 order.code(),
@@ -75,7 +84,11 @@ class OrderDetailAssembler {
         );
     }
 
-    private OrderItemDetail toItemDetail(OrderType orderType, CustomerOrderItem item) {
+    private OrderItemDetail toItemDetail(
+            OrderType orderType,
+            CustomerOrderItem item,
+            Map<Long, InventoryProductRef> saleProducts
+    ) {
         String referenceCode = null;
         boolean packagePlanItem = item.itemType() == OrderItemType.PACKAGE
                 || ((orderType == OrderType.CLASS_PASS
@@ -118,6 +131,21 @@ class OrderDetailAssembler {
                             "Massage booking not found for order item: " + item.id()
                     ))
                     .bookingCode();
+        } else if ((orderType == OrderType.POS_PRODUCT || orderType == OrderType.PANTRY)
+                && (item.itemType() == OrderItemType.PRODUCT
+                    || item.itemType() == OrderItemType.PANTRY)) {
+            if (item.referenceId() == null) {
+                throw DomainException.notFound(
+                        "Product reference is missing for sale order item: " + item.id()
+                );
+            }
+            InventoryProductRef product = saleProducts.get(item.referenceId());
+            if (product == null) {
+                throw DomainException.notFound(
+                        "Product not found for sale order item: " + item.id()
+                );
+            }
+            referenceCode = product.sku();
         }
         return new OrderItemDetail(
                 item.itemType().name(),
@@ -127,6 +155,23 @@ class OrderDetailAssembler {
                 item.unitPrice(),
                 item.lineAmount()
         );
+    }
+
+    private Map<Long, InventoryProductRef> saleProducts(
+            CustomerOrder order,
+            List<CustomerOrderItem> items
+    ) {
+        if (order.orderType() != OrderType.POS_PRODUCT
+                && order.orderType() != OrderType.PANTRY) {
+            return Map.of();
+        }
+        List<Long> productIds = items.stream()
+                .map(CustomerOrderItem::referenceId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        return inventoryProducts.findRefsByIds(productIds).stream()
+                .collect(Collectors.toMap(InventoryProductRef::id, Function.identity()));
     }
 
     private String contractCode(CustomerOrder order) {

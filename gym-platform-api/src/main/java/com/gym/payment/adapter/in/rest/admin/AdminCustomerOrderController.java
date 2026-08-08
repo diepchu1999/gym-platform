@@ -5,6 +5,7 @@ import com.gym.payment.adapter.in.rest.admin.request.CreateClassPassPurchaseRequ
 import com.gym.payment.adapter.in.rest.admin.request.CreatePtSessionPurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.request.CreatePrivateRoomPurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.request.CreateMassagePurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreateInventorySaleRequest;
 import com.gym.payment.adapter.in.rest.admin.response.OrderDetailResponse;
 import com.gym.payment.adapter.in.rest.admin.response.OrderListItemResponse;
 import com.gym.payment.application.command.CreatePackagePurchaseCommand;
@@ -12,11 +13,14 @@ import com.gym.payment.application.command.CreateClassPassPurchaseCommand;
 import com.gym.payment.application.command.CreatePtSessionPurchaseCommand;
 import com.gym.payment.application.command.CreatePrivateRoomPurchaseCommand;
 import com.gym.payment.application.command.CreateMassagePurchaseCommand;
+import com.gym.payment.application.command.CreateInventorySaleCommand;
 import com.gym.payment.application.port.in.CreateClassPassPurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePackagePurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePtSessionPurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePrivateRoomPurchaseUseCase;
 import com.gym.payment.application.port.in.CreateMassagePurchaseUseCase;
+import com.gym.payment.application.port.in.CreateInventorySaleUseCase;
+import com.gym.inventory.api.InventorySaleType;
 import com.gym.payment.application.port.in.GetOrderUseCase;
 import com.gym.payment.application.port.in.SearchOrdersUseCase;
 import com.gym.payment.application.query.GetOrderQuery;
@@ -42,6 +46,7 @@ class AdminCustomerOrderController {
     private final CreatePtSessionPurchaseUseCase createPtSessionPurchase;
     private final CreatePrivateRoomPurchaseUseCase createPrivateRoomPurchase;
     private final CreateMassagePurchaseUseCase createMassagePurchase;
+    private final CreateInventorySaleUseCase createInventorySale;
     private final GetOrderUseCase getOrder;
     private final SearchOrdersUseCase searchOrders;
 
@@ -51,6 +56,7 @@ class AdminCustomerOrderController {
             CreatePtSessionPurchaseUseCase createPtSessionPurchase,
             CreatePrivateRoomPurchaseUseCase createPrivateRoomPurchase,
             CreateMassagePurchaseUseCase createMassagePurchase,
+            CreateInventorySaleUseCase createInventorySale,
             GetOrderUseCase getOrder,
             SearchOrdersUseCase searchOrders
     ) {
@@ -59,8 +65,58 @@ class AdminCustomerOrderController {
         this.createPtSessionPurchase = createPtSessionPurchase;
         this.createPrivateRoomPurchase = createPrivateRoomPurchase;
         this.createMassagePurchase = createMassagePurchase;
+        this.createInventorySale = createInventorySale;
         this.getOrder = getOrder;
         this.searchOrders = searchOrders;
+    }
+
+    @PostMapping("/pos-purchase")
+    ApiResponse<OrderDetailResponse> createPosPurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreateInventorySaleRequest request
+    ) {
+        return createInventorySale(
+                jwt, idempotencyKey, request, InventorySaleType.POS_PRODUCT
+        );
+    }
+
+    @PostMapping("/pantry-purchase")
+    ApiResponse<OrderDetailResponse> createPantryPurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreateInventorySaleRequest request
+    ) {
+        return createInventorySale(jwt, idempotencyKey, request, InventorySaleType.PANTRY);
+    }
+
+    private ApiResponse<OrderDetailResponse> createInventorySale(
+            Jwt jwt,
+            String idempotencyKey,
+            CreateInventorySaleRequest request,
+            InventorySaleType saleType
+    ) {
+        CreateInventorySaleCommand command = CreateInventorySaleCommand.from(
+                request.memberCode(),
+                request.branchCode(),
+                saleType,
+                request.items() == null ? null : request.items().stream()
+                                .map(item -> item == null
+                                        ? null
+                                        : new CreateInventorySaleCommand.RawItem(
+                                                item.productSku(), item.quantity()
+                                        ))
+                                .toList(),
+                idempotencyKey,
+                jwt.getSubject()
+        );
+        return ApiResponse.success(
+                saleType == InventorySaleType.PANTRY
+                        ? "PANTRY_PURCHASE_CREATED"
+                        : "POS_PURCHASE_CREATED",
+                "Inventory sale order created for counter payment",
+                OrderDetailResponse.fromDomain(createInventorySale.handle(command))
+        );
     }
 
     @PostMapping("/massage-purchase")

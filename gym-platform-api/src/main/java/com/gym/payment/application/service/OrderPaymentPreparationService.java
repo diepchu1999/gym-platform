@@ -11,19 +11,22 @@ class OrderPaymentPreparationService {
     private final PtSessionPaymentPreparationService ptSessionPreparation;
     private final PrivateRoomPaymentPreparationService privateRoomPreparation;
     private final MassagePaymentPreparationService massagePreparation;
+    private final InventorySalePaymentPreparationService inventorySalePreparation;
 
     OrderPaymentPreparationService(
             PackagePaymentPreparationService packagePreparation,
             ClassPassPaymentPreparationService classPassPreparation,
             PtSessionPaymentPreparationService ptSessionPreparation,
             PrivateRoomPaymentPreparationService privateRoomPreparation,
-            MassagePaymentPreparationService massagePreparation
+            MassagePaymentPreparationService massagePreparation,
+            InventorySalePaymentPreparationService inventorySalePreparation
     ) {
         this.packagePreparation = packagePreparation;
         this.classPassPreparation = classPassPreparation;
         this.ptSessionPreparation = ptSessionPreparation;
         this.privateRoomPreparation = privateRoomPreparation;
         this.massagePreparation = massagePreparation;
+        this.inventorySalePreparation = inventorySalePreparation;
     }
 
     PreparedOrderPayment prepare(CustomerOrder order) {
@@ -33,9 +36,21 @@ class OrderPaymentPreparationService {
             case PT_SESSION -> ptSessionPreparation.prepare(order);
             case PRIVATE_ROOM -> privateRoomPreparation.prepare(order);
             case MASSAGE -> massagePreparation.prepare(order);
+            case POS_PRODUCT, PANTRY -> throw DomainException.validation(
+                    "POS and pantry orders support counter payment only"
+            );
             default -> throw DomainException.validation(
                     "Payment does not support orderType=" + order.orderType()
             );
+        };
+    }
+
+    PreparedOrderPayment prepareCounter(CustomerOrder order, long soldByStaffId) {
+        return switch (order.orderType()) {
+            case POS_PRODUCT, PANTRY -> inventorySalePreparation.prepare(
+                    order, soldByStaffId
+            );
+            default -> prepare(order);
         };
     }
 }
