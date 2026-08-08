@@ -427,6 +427,16 @@ class BookingCommandService implements CreateBookingUseCase, BookingProvisioning
             return DomainException.conflict("Member already has an overlapping booking");
         }
         if (SqlErrors.mentionsConstraint(exception, RESOURCE_OVERLAP_CONSTRAINT)) {
+            if (SqlErrors.mentionsText(exception, "MASSAGE_ROOM")) {
+                return DomainException.conflict(
+                        "Massage room is already reserved for this period"
+                );
+            }
+            if (SqlErrors.mentionsText(exception, "MASSAGE_STAFF")) {
+                return DomainException.conflict(
+                        "Massage staff is already reserved for this period"
+                );
+            }
             return DomainException.conflict("Booking resource is already reserved for this period");
         }
         throw exception;

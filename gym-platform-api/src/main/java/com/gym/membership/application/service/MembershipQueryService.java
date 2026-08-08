@@ -4,6 +4,8 @@ import com.gym.member.api.MemberDirectory;
 import com.gym.member.api.MemberRef;
 import com.gym.membership.api.MembershipDirectory;
 import com.gym.membership.api.MembershipRef;
+import com.gym.membership.api.MassageEntitlementDirectory;
+import com.gym.membership.api.MassageEntitlementRef;
 import com.gym.membership.api.PrivateRoomEntitlementDirectory;
 import com.gym.membership.api.PrivateRoomEntitlementRef;
 import com.gym.membership.application.port.in.GetMembershipUseCase;
@@ -26,7 +28,8 @@ import java.util.Optional;
 class MembershipQueryService implements GetMembershipUseCase,
         ListMemberMembershipsUseCase,
         MembershipDirectory,
-        PrivateRoomEntitlementDirectory {
+        PrivateRoomEntitlementDirectory,
+        MassageEntitlementDirectory {
     private final ReadMembershipPort readMembershipPort;
     private final MemberDirectory memberDirectory;
     private final MembershipDetailAssembler assembler;
@@ -84,5 +87,19 @@ class MembershipQueryService implements GetMembershipUseCase,
             );
         }
         return readMembershipPort.findPrivateRoomEntitlement(memberId, at);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MassageEntitlementRef findMassageEntitlement(
+            long memberId,
+            OffsetDateTime at
+    ) {
+        if (memberId <= 0 || at == null) {
+            throw DomainException.validation(
+                    "memberId and entitlement time are required"
+            );
+        }
+        return readMembershipPort.findMassageEntitlement(memberId, at);
     }
 }

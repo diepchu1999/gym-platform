@@ -30,7 +30,8 @@ class BookingActionRoutingPolicyTests {
         EnumSet.complementOf(EnumSet.of(
                         BookingType.GROUP_CLASS,
                         BookingType.PT,
-                        BookingType.PRIVATE_ROOM
+                        BookingType.PRIVATE_ROOM,
+                        BookingType.MASSAGE
                 ))
                 .forEach(type -> assertDoesNotThrow(
                         () -> BookingActionRoutingPolicy.requireGenericActionSupported(type)
@@ -61,6 +62,21 @@ class BookingActionRoutingPolicyTests {
 
         assertEquals(
                 "PRIVATE_ROOM booking actions must use the private-room endpoints",
+                exception.getMessage()
+        );
+    }
+
+    @Test
+    void routesMassageActionsToTheOwningVertical() {
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> BookingActionRoutingPolicy.requireGenericActionSupported(
+                        BookingType.MASSAGE
+                )
+        );
+
+        assertEquals(
+                "MASSAGE booking actions must use the massage endpoints",
                 exception.getMessage()
         );
     }

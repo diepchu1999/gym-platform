@@ -1,6 +1,8 @@
 package com.gym.booking.application.service;
 
 import com.gym.booking.api.ConfirmedBookingRequest;
+import com.gym.booking.api.BookingResourceRef;
+import com.gym.booking.api.PendingPaymentBookingRequest;
 import com.gym.booking.application.command.CreateBookingCommand;
 import com.gym.booking.application.port.in.BookingLifecycleAutomationUseCase;
 import com.gym.booking.application.port.out.WriteBookingPort;
@@ -12,7 +14,6 @@ import com.gym.member.domain.MemberStatus;
 import com.gym.messaging.api.OutboxRecorder;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.shared.error.DomainException;
-import com.gym.staff.api.StaffPrincipalRef;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -84,10 +85,8 @@ class BookingCommandServiceTests {
 
     @Test
     void translatesResourceOverlapWithoutRetryingInsert() {
-        when(branchDirectory.findRefByCode("HCM-Q1")).thenReturn(Optional.of(BRANCH));
-        when(memberDirectory.findRefByCode("MEM-001")).thenReturn(Optional.of(MEMBER));
-        when(authorizationService.requireBranchPermission(any(), any(), any()))
-                .thenReturn(new StaffPrincipalRef(5L, 6L, "STF-001", "Staff"));
+        when(branchDirectory.findRefById(BRANCH.id())).thenReturn(Optional.of(BRANCH));
+        when(memberDirectory.findRefById(MEMBER.id())).thenReturn(Optional.of(MEMBER));
         when(writeBookingPort.insert(any())).thenReturn(new WriteBookingPort.InsertedBooking(
                 10L,
                 "BKG-000001",
@@ -99,7 +98,7 @@ class BookingCommandServiceTests {
 
         DomainException exception = assertThrows(
                 DomainException.class,
-                () -> service.handle(pendingCommand())
+                () -> service.createPendingPayment(pendingRequest())
         );
 
         assertEquals(
@@ -141,17 +140,15 @@ class BookingCommandServiceTests {
 
     @Test
     void recordsBookingCreatedOutboxAfterSuccessfulCreation() {
-        when(branchDirectory.findRefByCode("HCM-Q1")).thenReturn(Optional.of(BRANCH));
-        when(memberDirectory.findRefByCode("MEM-001")).thenReturn(Optional.of(MEMBER));
-        when(authorizationService.requireBranchPermission(any(), any(), any()))
-                .thenReturn(new StaffPrincipalRef(5L, 6L, "STF-001", "Staff"));
+        when(branchDirectory.findRefById(BRANCH.id())).thenReturn(Optional.of(BRANCH));
+        when(memberDirectory.findRefById(MEMBER.id())).thenReturn(Optional.of(MEMBER));
         when(writeBookingPort.insert(any())).thenReturn(new WriteBookingPort.InsertedBooking(
                 10L,
                 "BKG-000001",
                 OffsetDateTime.now(CLOCK)
         ));
 
-        service.handle(pendingCommand());
+        service.createPendingPayment(pendingRequest());
 
         verify(outboxRecorder).record(
                 eq("booking"),
@@ -161,15 +158,75 @@ class BookingCommandServiceTests {
         );
     }
 
-    private static CreateBookingCommand pendingCommand() {
-        return CreateBookingCommand.from(
-                "MEM-001",
-                "HCM-Q1",
+    @Test
+    void identifiesConflictingMassageStaff() {
+        when(branchDirectory.findRefById(BRANCH.id())).thenReturn(Optional.of(BRANCH));
+        when(memberDirectory.findRefById(MEMBER.id())).thenReturn(Optional.of(MEMBER));
+        when(writeBookingPort.insert(any())).thenReturn(new WriteBookingPort.InsertedBooking(
+                10L,
+                "BKG-000001",
+                OffsetDateTime.now(CLOCK)
+        ));
+        doThrow(new DataIntegrityViolationException(
+                "constraint violation",
+                new SQLException(
+                        "Key (resource_type, resource_id)=(MASSAGE_STAFF, 8) conflicts; "
+                                + "violates exclusion constraint \"ex_resource_overlap\"",
+                        "23P01"
+                )
+        )).when(writeBookingPort).insertResourceSlots(anyLong(), any(), any());
+
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> service.createPendingPayment(pendingRequest())
+        );
+
+        assertEquals(
+                "Massage staff is already reserved for this period",
+                exception.getMessage()
+        );
+    }
+
+    @Test
+    void identifiesConflictingMassageRoom() {
+        when(branchDirectory.findRefById(BRANCH.id())).thenReturn(Optional.of(BRANCH));
+        when(memberDirectory.findRefById(MEMBER.id())).thenReturn(Optional.of(MEMBER));
+        when(writeBookingPort.insert(any())).thenReturn(new WriteBookingPort.InsertedBooking(
+                10L,
+                "BKG-000001",
+                OffsetDateTime.now(CLOCK)
+        ));
+        doThrow(new DataIntegrityViolationException(
+                "constraint violation",
+                new SQLException(
+                        "Key (resource_type, resource_id)=(MASSAGE_ROOM, 9) conflicts; "
+                                + "violates exclusion constraint \"ex_resource_overlap\"",
+                        "23P01"
+                )
+        )).when(writeBookingPort).insertResourceSlots(anyLong(), any(), any());
+
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> service.createPendingPayment(pendingRequest())
+        );
+
+        assertEquals(
+                "Massage room is already reserved for this period",
+                exception.getMessage()
+        );
+    }
+
+    private static PendingPaymentBookingRequest pendingRequest() {
+        return new PendingPaymentBookingRequest(
                 "MASSAGE",
-                "2026-08-05T10:00:00+07:00",
-                "2026-08-05T11:30:00+07:00",
-                List.of(new CreateBookingCommand.ResourceInput("MASSAGE_ROOM", 9L)),
-                "subject"
+                MEMBER.id(),
+                BRANCH.id(),
+                OffsetDateTime.parse("2026-08-05T10:00:00+07:00"),
+                OffsetDateTime.parse("2026-08-05T11:30:00+07:00"),
+                List.of(new BookingResourceRef("MASSAGE_ROOM", 9L)),
+                null,
+                null,
+                5L
         );
     }
 

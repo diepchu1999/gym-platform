@@ -1,6 +1,7 @@
 package com.gym.membership.application.port.out;
 
 import com.gym.membership.api.MembershipRef;
+import com.gym.membership.api.MassageEntitlementRef;
 import com.gym.membership.api.PrivateRoomEntitlementRef;
 import com.gym.membership.domain.Membership;
 
@@ -20,4 +21,6 @@ public interface ReadMembershipPort {
     Optional<MembershipRef> findActiveByMember(long memberId);
 
     PrivateRoomEntitlementRef findPrivateRoomEntitlement(long memberId, OffsetDateTime at);
+
+    MassageEntitlementRef findMassageEntitlement(long memberId, OffsetDateTime at);
 }

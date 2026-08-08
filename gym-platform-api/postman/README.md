@@ -17,6 +17,9 @@ Các bộ test tay end-to-end cho gym-platform.
 - `gym-private-room.postman_collection.json` — P6.C3: tạo private room, quota
   VIP, phần vượt quota/non-VIP trả phí, callback replay, hoàn quota khi huỷ/hết
   hold và hai race phòng/quota.
+- `gym-massage.postman_collection.json` — P6.D3: catalog và lịch massage, quota
+  VIP, non-VIP/VIP hết lượt trả phí, callback replay, huỷ/no-show và ba race bắt
+  buộc cho phòng, nhân viên, lượt miễn phí.
 
 ## Chuẩn bị
 1. Hạ tầng (Postgres + Keycloak + Redis):
@@ -314,3 +317,61 @@ chạy lại trên dữ liệu cũ không còn chứng minh đúng điều kiệ
    ```
 
 Các fixture chỉ dùng cho smoke test local; production không có API ép hold hết hạn.
+
+## Chạy Massage P6.D
+
+1. Nạp fixture trước mỗi lượt chạy đầy đủ:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/massage_d3.sql
+   ```
+
+2. Import `gym-massage.postman_collection.json`, đặt `callbackSecret` trùng
+   `PAYMENT_PROVIDER_MOCK_SECRET`, rồi chạy folder `0` đến `5` theo thứ tự.
+   Collection tự tính các slot trong tuần kế tiếp theo `Asia/Ho_Chi_Minh`, tạo
+   dịch vụ, ba phòng massage và availability cho hai nhân viên qua API thật.
+   Khi kiểm no-show bằng fixture ở bước tiếp theo, khởi động app với scheduler
+   booking được trì hoãn để scheduler không chạy chen giữa fixture và request:
+
+   ```bash
+   export BOOKING_LIFECYCLE_SCHEDULER_DELAY_MS=600000
+   export BOOKING_LIFECYCLE_SCHEDULER_INITIAL_DELAY_MS=600000
+   ```
+3. Folder `2` kiểm VIP còn lượt đi thẳng `CONFIRMED`, huỷ sớm hoàn lượt. Sau
+   request tạo no-show candidate, tại bước **STOP** chạy fixture dưới đây rồi mới
+   gọi action no-show:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/massage_no_show.sql
+   ```
+
+   Kết quả no-show phải giữ `freeQuotaRestored=false`.
+4. Folder `3` kiểm VIP đã hết lượt tạo booking `PENDING_PAYMENT`, order
+   `MASSAGE` lấy đúng snapshot 300000 VND, callback PAID confirm booking và
+   callback lặp là no-op. Tại bước **STOP** trước callback, chạy truy vấn snapshot
+   và ghi lại ba giá trị:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/massage_replay_snapshot.sql
+   ```
+
+   Chạy lại đúng truy vấn sau callback lặp. `booking_count`,
+   `payment_order_links` và `free_used_count` phải không đổi; booking vẫn chỉ có
+   một dòng, một order link, và callback không tiêu lượt miễn phí.
+5. Folder `4` kiểm member không phải VIP trả toàn bộ giá bằng counter payment và
+   không tiêu quota.
+6. Folder `5` chạy ba race độc lập:
+   - Cùng phòng/cùng giờ nhưng khác nhân viên: đúng một `200`, một `409` với
+     `Massage room is already reserved for this period`.
+   - Cùng nhân viên/cùng giờ nhưng khác phòng: đúng một `200`, một `409` với
+     `Massage staff is already reserved for this period`.
+   - Cùng member giành lượt miễn phí cuối ở hai giờ và tài nguyên khác nhau: đúng
+     một booking free thành công; request thua nhận `409` chứa `0 free sessions`
+     và `300000 VND`, không sinh booking trả phí ngầm.
+
+Phải nạp lại fixture trước khi chạy lại collection hoặc folder race. Các fixture
+chỉ dùng cho smoke test local và không tạo endpoint test-only trong application.

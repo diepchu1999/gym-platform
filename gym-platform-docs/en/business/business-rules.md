@@ -116,6 +116,8 @@ BR-040: Massage duration follows operational process and can be configured inter
 
 BR-041: Massage booking must avoid staff and room schedule conflicts.
 
+BR-063: A non-VIP member may book a massage service by paying the full service price; no free massage entitlement is allocated or consumed. The weekly free-massage entitlement in BR-039 applies only to VIP members and does not restrict non-VIP members from accessing paid massage services.
+
 ## Contract & Payment
 
 BR-042: Contract does not need manager approval.

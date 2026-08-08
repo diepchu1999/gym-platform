@@ -114,6 +114,14 @@ class CustomerOrderWriteAdapter implements WriteCustomerOrderPort {
     }
 
     @Override
+    public int moveMassageDraftToPendingPayment(String orderCode) {
+        return jdbc.update(
+                sql.load(CustomerOrderSqlPaths.MOVE_MASSAGE_DRAFT_TO_PENDING_PAYMENT),
+                new MapSqlParameterSource("orderCode", orderCode)
+        );
+    }
+
+    @Override
     public int markPendingPaid(String orderCode, long paymentId) {
         return jdbc.update(
                 sql.load(CustomerOrderSqlPaths.MARK_PENDING_PAID),

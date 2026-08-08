@@ -4,16 +4,19 @@ import com.gym.payment.adapter.in.rest.admin.request.CreatePackagePurchaseReques
 import com.gym.payment.adapter.in.rest.admin.request.CreateClassPassPurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.request.CreatePtSessionPurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.request.CreatePrivateRoomPurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreateMassagePurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.response.OrderDetailResponse;
 import com.gym.payment.adapter.in.rest.admin.response.OrderListItemResponse;
 import com.gym.payment.application.command.CreatePackagePurchaseCommand;
 import com.gym.payment.application.command.CreateClassPassPurchaseCommand;
 import com.gym.payment.application.command.CreatePtSessionPurchaseCommand;
 import com.gym.payment.application.command.CreatePrivateRoomPurchaseCommand;
+import com.gym.payment.application.command.CreateMassagePurchaseCommand;
 import com.gym.payment.application.port.in.CreateClassPassPurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePackagePurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePtSessionPurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePrivateRoomPurchaseUseCase;
+import com.gym.payment.application.port.in.CreateMassagePurchaseUseCase;
 import com.gym.payment.application.port.in.GetOrderUseCase;
 import com.gym.payment.application.port.in.SearchOrdersUseCase;
 import com.gym.payment.application.query.GetOrderQuery;
@@ -38,6 +41,7 @@ class AdminCustomerOrderController {
     private final CreateClassPassPurchaseUseCase createClassPassPurchase;
     private final CreatePtSessionPurchaseUseCase createPtSessionPurchase;
     private final CreatePrivateRoomPurchaseUseCase createPrivateRoomPurchase;
+    private final CreateMassagePurchaseUseCase createMassagePurchase;
     private final GetOrderUseCase getOrder;
     private final SearchOrdersUseCase searchOrders;
 
@@ -46,6 +50,7 @@ class AdminCustomerOrderController {
             CreateClassPassPurchaseUseCase createClassPassPurchase,
             CreatePtSessionPurchaseUseCase createPtSessionPurchase,
             CreatePrivateRoomPurchaseUseCase createPrivateRoomPurchase,
+            CreateMassagePurchaseUseCase createMassagePurchase,
             GetOrderUseCase getOrder,
             SearchOrdersUseCase searchOrders
     ) {
@@ -53,8 +58,28 @@ class AdminCustomerOrderController {
         this.createClassPassPurchase = createClassPassPurchase;
         this.createPtSessionPurchase = createPtSessionPurchase;
         this.createPrivateRoomPurchase = createPrivateRoomPurchase;
+        this.createMassagePurchase = createMassagePurchase;
         this.getOrder = getOrder;
         this.searchOrders = searchOrders;
+    }
+
+    @PostMapping("/massage-purchase")
+    ApiResponse<OrderDetailResponse> createMassagePurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreateMassagePurchaseRequest request
+    ) {
+        return ApiResponse.success(
+                "MASSAGE_PURCHASE_CREATED",
+                "Massage payment order created",
+                OrderDetailResponse.fromDomain(createMassagePurchase.handle(
+                        CreateMassagePurchaseCommand.from(
+                                request.bookingCode(),
+                                idempotencyKey,
+                                jwt.getSubject()
+                        )
+                ))
+        );
     }
 
     @PostMapping("/private-room-purchase")

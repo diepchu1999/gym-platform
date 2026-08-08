@@ -12,6 +12,10 @@ public interface BookingDirectory {
 
     Optional<BookingScheduleRef> findScheduleById(long bookingId);
 
+    Optional<BookingPaymentRef> findPaymentRefByCode(String bookingCode);
+
+    Optional<BookingPaymentRef> findPaymentRefById(long bookingId);
+
     List<BookingRef> findRefsByIds(Collection<Long> bookingIds);
 
     List<BookingScheduleRef> findSchedulesForResource(

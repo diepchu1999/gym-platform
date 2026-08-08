@@ -119,6 +119,8 @@ BR-040: Thời lượng massage theo quy trình vận hành và có thể cấu 
 
 BR-041: Booking massage phải tránh trùng lịch nhân viên và phòng.
 
+BR-063: Thành viên không phải VIP được đặt dịch vụ massage bằng cách thanh toán toàn bộ giá dịch vụ; không được cấp và không tiêu thụ lượt massage miễn phí. Quyền lợi massage miễn phí hằng tuần tại BR-039 chỉ áp dụng cho thành viên VIP và không giới hạn quyền tiếp cận dịch vụ massage của thành viên thường.
+
 ## Hợp đồng & Thanh toán
 
 BR-042: Hợp đồng không cần quản lý duyệt.

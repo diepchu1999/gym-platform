@@ -2,6 +2,7 @@ package com.gym.membership.adapter.out.persistence;
 
 import com.gym.membership.api.MembershipRef;
 import com.gym.membership.api.PrivateRoomEntitlementRef;
+import com.gym.membership.api.MassageEntitlementRef;
 import com.gym.membership.application.port.out.ReadMembershipPort;
 import com.gym.membership.domain.Membership;
 import com.gym.shared.sql.SqlLoader;
@@ -102,6 +103,26 @@ class MembershipReadAdapter implements ReadMembershipPort {
         );
         return entitlement == null
                 ? new PrivateRoomEntitlementRef(false, 0)
+                : entitlement;
+    }
+
+    @Override
+    public MassageEntitlementRef findMassageEntitlement(
+            long memberId,
+            OffsetDateTime at
+    ) {
+        MassageEntitlementRef entitlement = jdbc.queryForObject(
+                sql.load(MembershipSqlPaths.FIND_MASSAGE_ENTITLEMENT),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("at", at, Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new MassageEntitlementRef(
+                        rs.getBoolean("is_vip"),
+                        rs.getInt("free_sessions_per_week")
+                )
+        );
+        return entitlement == null
+                ? new MassageEntitlementRef(false, 0)
                 : entitlement;
     }
 }

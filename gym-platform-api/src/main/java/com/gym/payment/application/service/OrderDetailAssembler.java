@@ -5,6 +5,7 @@ import com.gym.contract.api.ContractDirectory;
 import com.gym.contract.api.ContractRef;
 import com.gym.member.api.MemberDirectory;
 import com.gym.member.api.MemberRef;
+import com.gym.massage.api.MassagePaymentDirectory;
 import com.gym.membership.api.PackagePlanDirectory;
 import com.gym.membership.api.PackagePlanRef;
 import com.gym.payment.application.view.OrderDetail;
@@ -25,17 +26,20 @@ class OrderDetailAssembler {
     private final ContractDirectory contractDirectory;
     private final PackagePlanDirectory packagePlanDirectory;
     private final PrivateRoomPaymentDirectory privateRoomDirectory;
+    private final MassagePaymentDirectory massageDirectory;
 
     OrderDetailAssembler(
             MemberDirectory memberDirectory,
             ContractDirectory contractDirectory,
             PackagePlanDirectory packagePlanDirectory,
-            PrivateRoomPaymentDirectory privateRoomDirectory
+            PrivateRoomPaymentDirectory privateRoomDirectory,
+            MassagePaymentDirectory massageDirectory
     ) {
         this.memberDirectory = memberDirectory;
         this.contractDirectory = contractDirectory;
         this.packagePlanDirectory = packagePlanDirectory;
         this.privateRoomDirectory = privateRoomDirectory;
+        this.massageDirectory = massageDirectory;
     }
 
     OrderDetail toDetail(
@@ -99,6 +103,19 @@ class OrderDetailAssembler {
             referenceCode = privateRoomDirectory.findPayableByBookingId(item.referenceId())
                     .orElseThrow(() -> DomainException.notFound(
                             "Private-room booking not found for order item: " + item.id()
+                    ))
+                    .bookingCode();
+        } else if (orderType == OrderType.MASSAGE
+                && item.itemType() == OrderItemType.SESSION) {
+            if (item.referenceId() == null) {
+                throw DomainException.notFound(
+                        "Massage booking reference is missing for order item: "
+                                + item.id()
+                );
+            }
+            referenceCode = massageDirectory.findPayableByBookingId(item.referenceId())
+                    .orElseThrow(() -> DomainException.notFound(
+                            "Massage booking not found for order item: " + item.id()
                     ))
                     .bookingCode();
         }

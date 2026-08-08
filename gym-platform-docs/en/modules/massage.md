@@ -1,8 +1,12 @@
 # Module: Massage Booking
 
+> English translation. Canonical Vietnamese:
+> [`../../vi/modules/massage.md`](../../vi/modules/massage.md).
+
 ## Purpose
 
-Manage VIP massage booking and paid massage extra booking.
+Manage the service catalog, rooms, staff availability, weekly free entitlement,
+and paid massage bookings.
 
 ## Actors
 
@@ -10,80 +14,115 @@ Manage VIP massage booking and paid massage extra booking.
 - Member
 - Massage Staff
 - Receptionist
-- CSKH
+- Customer Care
 - Branch Manager
+- Operation Manager
 - Super Admin
 
-## Business Rules
+## Entitlement and payment
 
-- VIP gets 3 free massage bookings per week.
-- Week is Monday to Sunday unless changed by business.
-- After free quota is used, massage booking requires payment.
-- Massage duration follows staff operation process and can be internally configured.
-- Massage staff and room cannot be double-booked.
-- No-show loses quota/payment.
-- Valid cancellation returns quota/payment.
+- A VIP member with a remaining weekly free session consumes one session through
+  an atomic update and receives a `CONFIRMED` booking.
+- A VIP member whose weekly entitlement is exhausted receives a
+  `PENDING_PAYMENT` booking without consuming another session. The amount comes
+  from `massage_service.price`, and the currency comes from the service.
+- A non-VIP member may pay the full service price under BR-063. No free massage
+  entitlement is allocated or consumed.
+- The client sends business codes only and cannot submit a price. Amount and
+  currency are snapshotted into `massage_booking`; later service price changes
+  do not reprice an existing booking.
+- A paid booking is linked to one `MASSAGE` order. Only valid payment invokes
+  `booking.api.BookingProvisioning.confirmAfterPayment` and moves the booking to
+  `CONFIRMED`. A partial unique index on `payment_order_id` prevents a replay
+  from creating a second link.
+- A no-show loses the free session or payment. A valid cancellation under the
+  10-hour rule records refund eligibility and restores exactly one consumed free
+  session through a guarded update. The massage module does not execute refunds.
 
-## Main Flow
+## Weekly entitlement cycle
 
-1. Member selects massage service, branch, and slot.
-2. System checks member VIP status and weekly free usage.
-3. System checks massage staff/room availability.
-4. If free quota remains, booking becomes CONFIRMED.
-5. If quota used up, booking becomes PENDING_PAYMENT.
-6. Member arrives and checks in.
-7. Massage staff completes service.
-8. Booking completes.
+- A week runs from Monday through Sunday in `Asia/Ho_Chi_Minh`.
+- The week is derived from `booking.startTime`, not from request time.
+- Weekly entitlement is a snapshot. An upgrade applies immediately through
+  `total_free_count = GREATEST(current, new entitlement)`.
+- A downgrade does not revoke entitlement already granted for the current week;
+  the lower amount applies from the next week.
+- When multiple VIP memberships are simultaneously effective, the highest
+  entitlement is used; entitlements are not added together.
 
-## Suggested Data Fields
+## Resources and race conditions
 
-Massage Service:
-- id
-- code
-- name
-- internal_duration_minutes
-- price
-- active
+Each booking creates two resource slots in the same transaction:
 
-Massage Room:
-- id
-- branch_id
-- name
-- status
+- `MASSAGE_ROOM` for the physical massage room.
+- `MASSAGE_STAFF` for the assigned massage staff member.
 
-Massage Staff Availability:
-- id
-- staff_id
-- branch_id
-- start_time
-- end_time
+P5's `booking.ex_resource_overlap` exclusion constraint is the authoritative
+double-booking guard. The adapter translates conflicts separately for the room
+and staff resource. Free entitlement is consumed by
+`UPDATE ... WHERE free_used_count < total_free_count`. A request that loses the
+last-session race receives `409` with the paid retry price and is never silently
+converted to a paid booking.
 
-Massage Booking Detail:
-- booking_id
-- massage_service_id
-- massage_room_id
-- massage_staff_id
-- free_quota_used
-- paid_amount
+## Main flows
 
-Massage Weekly Usage:
-- id
-- member_id
-- week_start_date
-- free_used_count
+### Free entitlement
 
-## API Suggestions
+1. Staff selects member, branch, service, room, massage staff, and start time.
+2. The system validates the member, room, staff assignment, availability, and
+   entitlement for the week containing `booking.startTime`.
+3. The system consumes one session, creates a `CONFIRMED` booking with both
+   resource slots, and records the massage ledger in one transaction.
+4. Check-in, start, completion, and cancellation all use massage-owned actions.
 
-- `GET /massage-services`
-- `GET /massage/available-slots`
-- `POST /massage-bookings`
-- `POST /massage-bookings/{id}/cancel`
-- `POST /massage-bookings/{id}/complete`
+### Paid booking
 
-## Tests
+1. The system creates a `PENDING_PAYMENT` booking with both resource slots and
+   consumes no free entitlement.
+2. `POST /api/v1/admin/orders/massage-purchase` creates one `MASSAGE` order with
+   one `SESSION` item referencing the booking. `Idempotency-Key` is required.
+3. Counter or online payment validates amount and currency against the
+   server-side snapshot.
+4. Successful payment moves the order to `PAID` and the booking to `CONFIRMED`
+   in the same transaction. Callback replay returns the existing result without
+   confirming again or touching free entitlement.
 
-- VIP books within free quota.
-- Fourth weekly booking requires payment.
-- Prevent staff double-booking.
-- Prevent room double-booking.
-- Cancel before 10 hours returns quota.
+## Single write path
+
+Massage creation, check-in, no-show, start, completion, cancellation, and other
+operational actions must use the massage module's API/application services.
+Generic booking write actions reject type `MASSAGE`; only shared detail, search,
+calendar, and internal booking schedulers remain reusable. This keeps the quota
+ledger, resource slots, and staff ownership consistent.
+
+A `MASSAGE_STAFF` principal may manage attendance only for their own booking when
+the permission is granted exclusively by that role. A branch manager with the
+permission is not incorrectly restricted by this ownership check.
+
+## Main APIs
+
+- `POST /api/v1/admin/massage/services`
+- `POST /api/v1/admin/massage/rooms`
+- `PUT /api/v1/admin/massage/staff/{employeeCode}/availability`
+- `POST /api/v1/admin/massage/bookings`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/check-in`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/no-show`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/start`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/complete`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-member-request`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-by-gym`
+- `POST /api/v1/admin/orders/massage-purchase`
+
+All HTTP endpoints accept business codes and do not expose database primary
+keys.
+
+## Critical tests
+
+- A VIP member with entitlement books for free; an exhausted VIP and a non-VIP
+  use the paid path.
+- Two requests race for the final free session: exactly one wins, and the loser
+  receives `409` with the paid retry price.
+- Room and staff overlaps are rejected with resource-specific messages.
+- A valid cancellation restores one free session once; no-show restores none.
+- Replayed payment callback does not confirm twice, create a second order link,
+  or change free entitlement.

@@ -12,6 +12,8 @@ final class MembershipSqlPaths {
     static final String UPDATE_MEMBERSHIP_STATUS = "sql/membership/update_membership_status.sql";
     static final String FIND_PRIVATE_ROOM_ENTITLEMENT =
             "sql/membership/find_private_room_entitlement.sql";
+    static final String FIND_MASSAGE_ENTITLEMENT =
+            "sql/membership/find_massage_entitlement.sql";
 
     private MembershipSqlPaths() {
     }

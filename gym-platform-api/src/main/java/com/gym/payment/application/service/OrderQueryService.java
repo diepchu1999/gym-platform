@@ -6,6 +6,8 @@ import com.gym.contract.api.ContractDirectory;
 import com.gym.contract.api.ContractRef;
 import com.gym.member.api.MemberDirectory;
 import com.gym.member.api.MemberRef;
+import com.gym.massage.api.MassagePayableBookingRef;
+import com.gym.massage.api.MassagePaymentDirectory;
 import com.gym.membership.api.PackagePlanDirectory;
 import com.gym.membership.api.PackagePlanRef;
 import com.gym.payment.application.port.in.GetOrderUseCase;
@@ -40,6 +42,7 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
     private final PackagePlanDirectory packagePlanDirectory;
     private final ContractDirectory contractDirectory;
     private final PrivateRoomPaymentDirectory privateRoomDirectory;
+    private final MassagePaymentDirectory massageDirectory;
     private final BranchAuthorizationService authorizationService;
     private final OrderDetailAssembler assembler;
 
@@ -50,6 +53,7 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
             PackagePlanDirectory packagePlanDirectory,
             ContractDirectory contractDirectory,
             PrivateRoomPaymentDirectory privateRoomDirectory,
+            MassagePaymentDirectory massageDirectory,
             BranchAuthorizationService authorizationService,
             OrderDetailAssembler assembler
     ) {
@@ -59,6 +63,7 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
         this.packagePlanDirectory = packagePlanDirectory;
         this.contractDirectory = contractDirectory;
         this.privateRoomDirectory = privateRoomDirectory;
+        this.massageDirectory = massageDirectory;
         this.authorizationService = authorizationService;
         this.assembler = assembler;
     }
@@ -112,6 +117,7 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
         Map<Long, PackagePlanRef> packagePlanCache = new HashMap<>();
         Map<Long, ContractRef> contractCache = new HashMap<>();
         Map<Long, PrivateRoomPayableBookingRef> privateRoomCache = new HashMap<>();
+        Map<Long, MassagePayableBookingRef> massageCache = new HashMap<>();
         branchCache.put(branch.id(), branch);
 
         return readCustomerOrderPort.search(new ReadCustomerOrderPort.SearchCriteria(
@@ -127,7 +133,8 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
                         branchCache,
                         packagePlanCache,
                         contractCache,
-                        privateRoomCache
+                        privateRoomCache,
+                        massageCache
                 ));
     }
 
@@ -157,7 +164,8 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
             Map<Long, BranchRef> branchCache,
             Map<Long, PackagePlanRef> packagePlanCache,
             Map<Long, ContractRef> contractCache,
-            Map<Long, PrivateRoomPayableBookingRef> privateRoomCache
+            Map<Long, PrivateRoomPayableBookingRef> privateRoomCache,
+            Map<Long, MassagePayableBookingRef> massageCache
     ) {
         MemberRef member = memberCache.computeIfAbsent(
                 source.memberId(),
@@ -167,7 +175,9 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
                 source.branchId(),
                 this::findRequiredBranch
         );
-        PackagePlanRef packagePlan = source.orderType() == OrderType.PRIVATE_ROOM
+        boolean bookingItemOrder = source.orderType() == OrderType.PRIVATE_ROOM
+                || source.orderType() == OrderType.MASSAGE;
+        PackagePlanRef packagePlan = bookingItemOrder
                 ? null
                 : packagePlanCache.computeIfAbsent(
                         source.itemReferenceId(),
@@ -180,6 +190,12 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
                                 source.itemReferenceId(),
                                 this::findRequiredPrivateRoomBooking
                         );
+        MassagePayableBookingRef massageBooking = source.orderType() != OrderType.MASSAGE
+                ? null
+                : massageCache.computeIfAbsent(
+                        source.itemReferenceId(),
+                        this::findRequiredMassageBooking
+                );
         ContractRef contract = source.contractId() == null
                 ? null
                 : contractCache.computeIfAbsent(
@@ -195,7 +211,9 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
                 branch.name(),
                 packagePlan == null ? null : packagePlan.code(),
                 packagePlan == null ? null : packagePlan.name(),
-                privateRoomBooking == null ? null : privateRoomBooking.bookingCode(),
+                privateRoomBooking != null
+                        ? privateRoomBooking.bookingCode()
+                        : massageBooking == null ? null : massageBooking.bookingCode(),
                 contract == null ? null : contract.code(),
                 source.status().name(),
                 source.totalAmount(),
@@ -229,6 +247,13 @@ class OrderQueryService implements GetOrderUseCase, SearchOrdersUseCase, Payment
         return contractDirectory.findRefById(id)
                 .orElseThrow(() -> DomainException.notFound(
                         "Contract not found for order list: " + id
+                ));
+    }
+
+    private MassagePayableBookingRef findRequiredMassageBooking(long id) {
+        return massageDirectory.findPayableByBookingId(id)
+                .orElseThrow(() -> DomainException.notFound(
+                        "Massage booking not found for order list: " + id
                 ));
     }
 

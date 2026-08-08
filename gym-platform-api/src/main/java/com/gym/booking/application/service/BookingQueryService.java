@@ -1,6 +1,7 @@
 package com.gym.booking.application.service;
 
 import com.gym.booking.api.BookingDirectory;
+import com.gym.booking.api.BookingPaymentRef;
 import com.gym.booking.api.BookingRef;
 import com.gym.booking.api.BookingScheduleRef;
 import com.gym.booking.application.port.in.GetBookingCalendarUseCase;
@@ -200,6 +201,26 @@ class BookingQueryService implements
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<BookingPaymentRef> findPaymentRefByCode(String bookingCode) {
+        if (bookingCode == null || bookingCode.isBlank()) {
+            return Optional.empty();
+        }
+        return readBookingPort.findByCode(bookingCode.trim())
+                .map(this::toPaymentRef);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<BookingPaymentRef> findPaymentRefById(long bookingId) {
+        if (bookingId <= 0) {
+            return Optional.empty();
+        }
+        return readBookingPort.findById(bookingId)
+                .map(this::toPaymentRef);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<BookingRef> findRefsByIds(Collection<Long> bookingIds) {
         return readBookingPort.findRefsByIds(bookingIds);
     }
@@ -270,6 +291,22 @@ class BookingQueryService implements
                 booking.period().startTime(),
                 booking.period().endTime(),
                 booking.status().name()
+        );
+    }
+
+    private BookingPaymentRef toPaymentRef(com.gym.booking.domain.Booking booking) {
+        ReadBookingPort.HoldSource hold = readBookingPort.findHold(booking.id())
+                .orElse(null);
+        return new BookingPaymentRef(
+                booking.id(),
+                booking.code(),
+                booking.type().name(),
+                booking.memberId(),
+                booking.branchId(),
+                booking.status().name(),
+                booking.paymentStatus().name(),
+                hold == null ? null : hold.expiresAt(),
+                hold == null ? null : hold.status().name()
         );
     }
 
