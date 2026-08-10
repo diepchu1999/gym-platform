@@ -1,6 +1,7 @@
 package com.gym.payment.adapter.out.persistence;
 
 import com.gym.payment.application.port.out.WriteCustomerOrderPort;
+import com.gym.payment.domain.OrderType;
 import com.gym.shared.sql.SqlLoader;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -118,6 +119,19 @@ class CustomerOrderWriteAdapter implements WriteCustomerOrderPort {
         return jdbc.update(
                 sql.load(CustomerOrderSqlPaths.MOVE_MASSAGE_DRAFT_TO_PENDING_PAYMENT),
                 new MapSqlParameterSource("orderCode", orderCode)
+        );
+    }
+
+    @Override
+    public int moveInventorySaleDraftToPendingPayment(
+            String orderCode,
+            OrderType orderType
+    ) {
+        return jdbc.update(
+                sql.load(CustomerOrderSqlPaths.MOVE_INVENTORY_SALE_DRAFT_TO_PENDING_PAYMENT),
+                new MapSqlParameterSource()
+                        .addValue("orderCode", orderCode)
+                        .addValue("orderType", orderType.name())
         );
     }
 

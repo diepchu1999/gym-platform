@@ -74,7 +74,9 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
             return replay(replay.get(), command, order, branch);
         }
 
-        PreparedOrderPayment prepared = paymentPreparation.prepare(order);
+        PreparedOrderPayment prepared = paymentPreparation.prepareCounter(
+                order, principal.id()
+        );
         OffsetDateTime activatedAt = OffsetDateTime.now(clock);
 
         Optional<WritePaymentPort.InsertedPayment> inserted = writePaymentPort.insertPending(

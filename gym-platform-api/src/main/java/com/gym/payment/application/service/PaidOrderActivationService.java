@@ -17,19 +17,22 @@ class PaidOrderActivationService {
     private final PaidPtSessionActivationService ptSessionActivation;
     private final PaidPrivateRoomActivationService privateRoomActivation;
     private final PaidMassageActivationService massageActivation;
+    private final PaidInventorySaleActivationService inventorySaleActivation;
 
     PaidOrderActivationService(
             PaidPackageActivationService packageActivation,
             PaidClassPassActivationService classPassActivation,
             PaidPtSessionActivationService ptSessionActivation,
             PaidPrivateRoomActivationService privateRoomActivation,
-            PaidMassageActivationService massageActivation
+            PaidMassageActivationService massageActivation,
+            PaidInventorySaleActivationService inventorySaleActivation
     ) {
         this.packageActivation = packageActivation;
         this.classPassActivation = classPassActivation;
         this.ptSessionActivation = ptSessionActivation;
         this.privateRoomActivation = privateRoomActivation;
         this.massageActivation = massageActivation;
+        this.inventorySaleActivation = inventorySaleActivation;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -80,6 +83,14 @@ class PaidOrderActivationService {
                     activatedAt,
                     additionalEventFields
             );
+            case PreparedInventorySalePayment inventorySalePayment ->
+                    inventorySaleActivation.activate(
+                            order,
+                            paymentId,
+                            inventorySalePayment,
+                            activatedAt,
+                            additionalEventFields
+                    );
             default -> throw DomainException.validation(
                     "Unsupported prepared order type: " + prepared.orderType()
             );

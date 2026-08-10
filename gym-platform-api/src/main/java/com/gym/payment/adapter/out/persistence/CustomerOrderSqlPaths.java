@@ -22,6 +22,8 @@ final class CustomerOrderSqlPaths {
             "sql/payment/move_private_room_order_draft_to_pending_payment.sql";
     static final String MOVE_MASSAGE_DRAFT_TO_PENDING_PAYMENT =
             "sql/payment/move_massage_order_draft_to_pending_payment.sql";
+    static final String MOVE_INVENTORY_SALE_DRAFT_TO_PENDING_PAYMENT =
+            "sql/payment/move_inventory_sale_order_draft_to_pending_payment.sql";
     static final String MARK_PENDING_PAID =
             "sql/payment/mark_order_pending_paid.sql";
 

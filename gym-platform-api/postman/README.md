@@ -375,3 +375,59 @@ Các fixture chỉ dùng cho smoke test local; production không có API ép hol
 
 Phải nạp lại fixture trước khi chạy lại collection hoặc folder race. Các fixture
 chỉ dùng cho smoke test local và không tạo endpoint test-only trong application.
+
+## Chạy Inventory Sale P7.C
+
+1. Nạp fixture trước mỗi lượt chạy đầy đủ:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/inventory_sale_c.sql
+   ```
+
+   Fixture tạo branch/member, bốn sản phẩm và tồn ban đầu. Order/payment vẫn được
+   tạo qua API thật; fixture không tạo giao dịch bán hàng.
+2. Import `gym-inventory-sale.postman_collection.json`, chạy folder `0` đến `3`
+   theo thứ tự. Để request chứng minh online payment bị đóng trả đúng message
+   counter-only, app phải có `PAYMENT_PROVIDER_MOCK_SECRET`; không có secret thì
+   provider config sẽ fail trước guard order type.
+3. Folder `1` kiểm giá và currency do server lấy từ product, POS thanh toán
+   `COUNTER_CASH`, pantry thanh toán `COUNTER_CARD`, và online payment bị từ chối.
+   Request tạo pantry phải chạy trong `[06:00, 22:00)` theo
+   `Asia/Ho_Chi_Minh`; đây là BR-050 chứ không phải giới hạn của Postman.
+4. Folder `2` tạo hai order khi sản phẩm vẫn còn đúng một đơn vị, sau đó gửi hai
+   counter payment đồng thời. Kết quả bắt buộc là một `200`, một `409`; truy vấn
+   cuối phải thấy quantity bằng 0. Payment thua rollback cùng stock, không có tồn
+   âm và không có payment PAID không được cấp hàng.
+5. Folder `3` bán ba đơn vị sản phẩm theo lô. Trạng thái cuối phải là
+   `P7C-NEAREST=0`, `P7C-LATER=2`, `P7C-NO-EXPIRY=1`; aggregate stock bằng 3.
+
+Nạp lại fixture trước khi chạy lại collection hoặc riêng folder race. Fixture
+chỉ dùng cho local smoke test và phải hoàn tất với tổng batch của
+`SKU-P7C-FEFO` bằng aggregate stock.
+
+## Chạy Equipment & Maintenance P7.D
+
+1. Bảo đảm Flyway đã áp dụng đến V050. Chuẩn bị dữ liệu thật đang tồn tại:
+   một branch active, một room thuộc branch đó, một member và một staff active có
+   assignment `MAINTENANCE_STAFF` tại branch. Collection không dùng SQL fixture
+   vì cần kiểm chính các logical reference qua API của module branch/member/staff.
+2. Import `gym-equipment-maintenance.postman_collection.json`, điền bốn biến
+   `branchCode`, `roomCode`, `memberCode`, `maintenanceStaffCode`, rồi chạy folder
+   `0` đến `2` theo thứ tự.
+3. Folder `1` tạo asset `EQA-*`, báo hỏng trực tiếp, sau đó đi đủ vòng đời
+   `NEW -> ASSIGNED -> IN_PROGRESS -> WAITING_CUSTOMER -> RESOLVED -> CLOSED`.
+   Resolve phải ghi resolution/cost và đưa thiết bị về `ACTIVE` trong cùng
+   transaction. Request cuối báo hỏng thay member và xác nhận response có cả
+   `reporterCode` của member lẫn `enteredByEmployeeCode` của staff nhập hộ.
+4. Folder `2` kiểm search ticket và history theo branch. Một lượt chạy đầy đủ
+   phải có history cho tạo asset, báo hỏng, assign, start, wait, resolve, close và
+   báo hỏng member; response chỉ chứa business code, không có database ID.
+5. Để kiểm guard race thủ công, gửi đồng thời cùng action `assign`, `start` hoặc
+   `resolve` hai lần trên một ticket ở đúng trạng thái đầu vào. Đúng một request
+   thành công; request còn lại nhận conflict do guarded update, và history chỉ có
+   một dòng cho action đó.
+
+Collection tạo dữ liệu nghiệp vụ thật và không tự dọn. Dùng branch/test data
+riêng hoặc thay `qrCode` giữa các lượt chạy vì QR đã khai phải duy nhất.

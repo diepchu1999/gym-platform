@@ -80,7 +80,7 @@ class AdminPaymentController {
         );
         return ApiResponse.success(
                 "COUNTER_PAYMENT_RECORDED",
-                "Counter payment recorded and package activated",
+                "Counter payment recorded and order activated",
                 PaymentDetailResponse.fromDomain(recordCounterPayment.handle(command))
         );
     }
