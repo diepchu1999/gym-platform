@@ -8,6 +8,7 @@ public record PackagePlanRef(
         String name,
         String packageType,
         Integer durationDays,
+        Integer totalSessions,
         BigDecimal price,
         String currency,
         boolean installmentAllowed,

@@ -3,6 +3,7 @@ package com.gym.payment.application.port.out;
 import com.gym.payment.domain.Payment;
 import com.gym.payment.domain.PaymentMethod;
 import com.gym.payment.domain.PaymentStatus;
+import com.gym.payment.domain.OrderType;
 import com.gym.shared.api.PageResponse;
 
 import java.util.Optional;
@@ -26,6 +27,7 @@ public interface ReadPaymentPort {
     record PaymentSource(
             Payment payment,
             String orderCode,
+            OrderType orderType,
             long branchId,
             Long contractId
     ) {

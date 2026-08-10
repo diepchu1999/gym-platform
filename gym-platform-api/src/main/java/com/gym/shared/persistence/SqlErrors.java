@@ -20,11 +20,15 @@ public final class SqlErrors {
     }
 
     public static boolean mentionsConstraint(Throwable exception, String constraintName) {
-        String normalizedConstraint = constraintName.toLowerCase(Locale.ROOT);
+        return mentionsText(exception, constraintName);
+    }
+
+    public static boolean mentionsText(Throwable exception, String text) {
+        String normalizedText = text.toLowerCase(Locale.ROOT);
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sqlException
                     && sqlException.getMessage() != null
-                    && sqlException.getMessage().toLowerCase(Locale.ROOT).contains(normalizedConstraint)) {
+                    && sqlException.getMessage().toLowerCase(Locale.ROOT).contains(normalizedText)) {
                 return true;
             }
         }

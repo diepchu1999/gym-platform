@@ -4,6 +4,7 @@ import com.gym.payment.application.port.out.ReadPaymentPort;
 import com.gym.payment.domain.Payment;
 import com.gym.payment.domain.PaymentMethod;
 import com.gym.payment.domain.PaymentStatus;
+import com.gym.payment.domain.OrderType;
 import com.gym.shared.persistence.Rows;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -26,6 +27,7 @@ final class PaymentRowMappers {
                             Rows.dateTime(rs, "updated_at")
                     ),
                     Rows.string(rs, "order_code"),
+                    OrderType.valueOf(Rows.string(rs, "order_type")),
                     Rows.longValue(rs, "branch_id"),
                     Rows.longOrNull(rs, "contract_id")
             );

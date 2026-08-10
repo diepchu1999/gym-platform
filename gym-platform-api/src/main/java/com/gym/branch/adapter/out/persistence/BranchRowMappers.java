@@ -1,6 +1,7 @@
 package com.gym.branch.adapter.out.persistence;
 
 import com.gym.branch.api.BranchRef;
+import com.gym.branch.api.BranchRoomRef;
 import com.gym.branch.application.view.BranchDetail;
 import com.gym.branch.application.view.BranchListItem;
 import com.gym.branch.application.view.BranchOption;
@@ -42,6 +43,17 @@ final class BranchRowMappers {
             Rows.string(rs, "code"),
             Rows.string(rs, "name"),
             Rows.bool(rs, "active")
+    );
+
+    static final RowMapper<BranchRoomRef> BRANCH_ROOM_REF = (rs, rowNum) -> new BranchRoomRef(
+            Rows.longValue(rs, "id"),
+            Rows.longValue(rs, "branch_id"),
+            Rows.string(rs, "branch_code"),
+            Rows.string(rs, "code"),
+            Rows.string(rs, "name"),
+            Rows.string(rs, "room_type"),
+            Rows.string(rs, "status"),
+            rs.getObject("capacity", Integer.class)
     );
 
     private BranchRowMappers() {

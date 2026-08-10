@@ -37,7 +37,7 @@ public record CreateBookingCommand(
         );
         if (!normalizedType.supportsOpaqueResourceBooking()) {
             throw DomainException.validation(
-                    "GROUP_CLASS must be booked through the group-class module"
+                    normalizedType + " must be booked through its owning module"
             );
         }
 

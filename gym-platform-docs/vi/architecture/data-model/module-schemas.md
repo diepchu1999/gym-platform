@@ -21,7 +21,7 @@ Microservices-ready data layout: **mỗi module 1 PostgreSQL schema**, **KHÔNG 
 | `booking` | booking, booking_resource_slot, booking_hold, booking_event |
 | `groupclass` | class_type, class_session, class_pass, class_booking |
 | `pt` | trainer_profile, trainer_availability, pt_booking, pt_rating |
-| `privateroom` | private_room, private_room_quota, private_room_booking |
+| `privateroom` | private_room, private_room_quota, private_room_quota_reservation, private_room_booking |
 | `massage` | massage_service, massage_room, massage_staff_availability, massage_weekly_usage, massage_booking |
 | `inventory` | product_partner, product, inventory_stock, stock_movement, product_batch, purchase_order, purchase_order_item, stock_transfer, stock_adjustment |
 | `equipment` | equipment_asset, maintenance_ticket, maintenance_history |
@@ -49,7 +49,7 @@ Các "hub" được nhiều module tham chiếu bằng ID (khi tách service s�
 - **→ `staff.staff_staff`**: kyc(reviewed_by), groupclass.class_session(instructor), pt.trainer_profile, massage(availability/booking), inventory(movement/adjust created_by), equipment(assigned_to/performed_by), crm(assigned_to/author).
 - **→ `identity`**: staff.staff_staff(user_account_id), staff_branch_assignment(role_id), member.member_profile(user_account_id).
 - **→ `booking.booking`**: groupclass.class_booking, pt(pt_booking/pt_rating), privateroom.private_room_booking, massage.massage_booking, crm.crm_care_task(related_booking), rating.rating.
-- **→ `payment.customer_order`**: finance.installment_application, groupclass.class_pass(source_order), promotion.coupon_redemption.
+- **→ `payment.customer_order`**: finance.installment_application, groupclass.class_pass(source_order), privateroom.private_room_booking(payment_order_id), promotion.coupon_redemption.
 - **→ `contract.contract`**: membership.membership(contract_id), payment.customer_order(contract_id).
 - **→ `membership.package_plan`**: contract.contract(package_plan_id).
 - **→ `promotion.coupon`**: payment.customer_order(coupon_id).

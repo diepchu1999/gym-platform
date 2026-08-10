@@ -75,7 +75,7 @@ id · booking_id FK UNIQUE · member_id FK · trainer_id FK · rating SMALLINT C
 ## C. Private Room (đặt theo giờ, ≤2h, quota tháng VIP)
 
 ### `private_room`
-id · code UNIQUE · branch_id FK · room_id BIGINT FK branch_room NULL · name · capacity INT · hourly_price NUMERIC(14,2) · status CHECK IN ('AVAILABLE','BOOKED','IN_USE','CLEANING','MAINTENANCE','CLOSED') · created_at/updated_at. (status-flow Private Room)
+id · code UNIQUE · branch_id logical ref · room_id logical ref branch_room · name · capacity INT · hourly_price NUMERIC(14,2) · currency VARCHAR(3) DEFAULT 'VND' · status CHECK IN ('AVAILABLE','BOOKED','IN_USE','CLEANING','MAINTENANCE','CLOSED') · created_at/updated_at. (status-flow Private Room)
 
 ### `private_room_quota` (quota tháng VIP — BR-013)
 | Cột | Kiểu | Ràng buộc |
@@ -84,15 +84,25 @@ id · code UNIQUE · branch_id FK · room_id BIGINT FK branch_room NULL · name 
 | member_id | BIGINT | FK member_profile |
 | year_month | DATE | NOT NULL (ngày 01 của tháng) |
 | total_minutes | INT | NOT NULL CHECK (>=0) |
-| used_minutes | INT | NOT NULL DEFAULT 0, CHECK (used_minutes>=0 AND used_minutes<=total_minutes) |
+| used_minutes | INT | NOT NULL DEFAULT 0 |
+| reserved_minutes | INT | NOT NULL DEFAULT 0 |
 | created_at/updated_at | timestamptz | trigger |
 - `UNIQUE(member_id, year_month)`.
-- **Trừ quota atomic (BR-013)**: `UPDATE private_room_quota SET used_minutes=used_minutes+:d WHERE member_id=:m AND year_month=:ym AND used_minutes+:d<=total_minutes;`
+- Bất biến DB: `used_minutes >= 0 AND reserved_minutes >= 0 AND used_minutes + reserved_minutes <= total_minutes`.
+- Booking thuần quota tăng `used_minutes`; booking cần thanh toán giữ phần quota bằng `reserved_minutes` để lần báo giá đồng thời tiếp theo không dùng lại cùng số phút.
+
+### `private_room_quota_reservation` (ledger quota chờ thanh toán)
+id · booking_id logical ref UNIQUE · quota_id FK nội bộ · reserved_minutes > 0 · expires_at · status CHECK IN (`HELD`,`CONSUMED`,`RELEASED`) · consumed_at · released_at · created_at.
+- Reservation và bộ đếm `reserved_minutes` luôn được cập nhật trong cùng transaction.
+- Expiry lấy đúng từ booking payment hold. Lazy cleanup và scheduler claim `HELD -> RELEASED` bằng guarded SQL; callback sau này claim `HELD -> CONSUMED` nên chỉ một bên thắng.
+- Truy vấn đối soát: `sql/privateroom/reconcile_quota_reservations.sql`.
 
 ### `private_room_booking` (detail)
-id · booking_id FK UNIQUE · private_room_id FK · duration_minutes INT NOT NULL CHECK (duration_minutes>0 AND **duration_minutes<=120**) · quota_used_minutes INT DEFAULT 0 · paid_extra_amount NUMERIC(14,2) DEFAULT 0 · created_at.
+id · booking_id logical ref UNIQUE · private_room_id FK nội bộ · member_id logical ref · private_room_quota_id FK nội bộ NULL · duration_minutes INT NOT NULL CHECK (duration_minutes>0 AND **duration_minutes<=120**) · quota_minutes · paid_minutes · paid_extra_amount · hourly_price_snapshot · currency · payment_hold_expires_at · payment_order_id logical ref UNIQUE NULL · quota_restored_at · created_at.
 - **≤2h (BR-014)** = CHECK 120'. Double-book phòng: slot `('PRIVATE_ROOM', private_room_id, start, end)` ⇒ EXCLUDE.
-- Đủ quota ⇒ CONFIRMED + trừ quota; thiếu quota & cho phép ⇒ PENDING_PAYMENT trả thêm (BR-021 private-doc).
+- `duration_minutes = quota_minutes + paid_minutes`; giá tính theo phút thực tế và chỉ làm tròn tiền một lần theo currency.
+- Đủ quota ⇒ `CONFIRMED` + tăng `used_minutes`; thiếu quota hoặc non-VIP ⇒ `PENDING_PAYMENT`, snapshot giá và reserve quota (nếu có).
+- `payment_order_id` được guarded claim đúng một lần; order `PRIVATE_ROOM` phải đối chiếu amount/currency rồi mới chuyển reservation sang used và confirm booking.
 
 ---
 

@@ -5,12 +5,14 @@ import java.time.OffsetDateTime;
 
 public record OrderListItem(
         String orderCode,
+        String orderType,
         String memberCode,
         String memberName,
         String branchCode,
         String branchName,
         String packagePlanCode,
         String packagePlanName,
+        String privateRoomBookingCode,
         String contractCode,
         String status,
         BigDecimal totalAmount,

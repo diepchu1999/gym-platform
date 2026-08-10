@@ -1,10 +1,22 @@
 package com.gym.payment.adapter.in.rest.admin;
 
 import com.gym.payment.adapter.in.rest.admin.request.CreatePackagePurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreateClassPassPurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreatePtSessionPurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreatePrivateRoomPurchaseRequest;
+import com.gym.payment.adapter.in.rest.admin.request.CreateMassagePurchaseRequest;
 import com.gym.payment.adapter.in.rest.admin.response.OrderDetailResponse;
 import com.gym.payment.adapter.in.rest.admin.response.OrderListItemResponse;
 import com.gym.payment.application.command.CreatePackagePurchaseCommand;
+import com.gym.payment.application.command.CreateClassPassPurchaseCommand;
+import com.gym.payment.application.command.CreatePtSessionPurchaseCommand;
+import com.gym.payment.application.command.CreatePrivateRoomPurchaseCommand;
+import com.gym.payment.application.command.CreateMassagePurchaseCommand;
+import com.gym.payment.application.port.in.CreateClassPassPurchaseUseCase;
 import com.gym.payment.application.port.in.CreatePackagePurchaseUseCase;
+import com.gym.payment.application.port.in.CreatePtSessionPurchaseUseCase;
+import com.gym.payment.application.port.in.CreatePrivateRoomPurchaseUseCase;
+import com.gym.payment.application.port.in.CreateMassagePurchaseUseCase;
 import com.gym.payment.application.port.in.GetOrderUseCase;
 import com.gym.payment.application.port.in.SearchOrdersUseCase;
 import com.gym.payment.application.query.GetOrderQuery;
@@ -26,17 +38,109 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/orders")
 class AdminCustomerOrderController {
     private final CreatePackagePurchaseUseCase createPackagePurchase;
+    private final CreateClassPassPurchaseUseCase createClassPassPurchase;
+    private final CreatePtSessionPurchaseUseCase createPtSessionPurchase;
+    private final CreatePrivateRoomPurchaseUseCase createPrivateRoomPurchase;
+    private final CreateMassagePurchaseUseCase createMassagePurchase;
     private final GetOrderUseCase getOrder;
     private final SearchOrdersUseCase searchOrders;
 
     AdminCustomerOrderController(
             CreatePackagePurchaseUseCase createPackagePurchase,
+            CreateClassPassPurchaseUseCase createClassPassPurchase,
+            CreatePtSessionPurchaseUseCase createPtSessionPurchase,
+            CreatePrivateRoomPurchaseUseCase createPrivateRoomPurchase,
+            CreateMassagePurchaseUseCase createMassagePurchase,
             GetOrderUseCase getOrder,
             SearchOrdersUseCase searchOrders
     ) {
         this.createPackagePurchase = createPackagePurchase;
+        this.createClassPassPurchase = createClassPassPurchase;
+        this.createPtSessionPurchase = createPtSessionPurchase;
+        this.createPrivateRoomPurchase = createPrivateRoomPurchase;
+        this.createMassagePurchase = createMassagePurchase;
         this.getOrder = getOrder;
         this.searchOrders = searchOrders;
+    }
+
+    @PostMapping("/massage-purchase")
+    ApiResponse<OrderDetailResponse> createMassagePurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreateMassagePurchaseRequest request
+    ) {
+        return ApiResponse.success(
+                "MASSAGE_PURCHASE_CREATED",
+                "Massage payment order created",
+                OrderDetailResponse.fromDomain(createMassagePurchase.handle(
+                        CreateMassagePurchaseCommand.from(
+                                request.bookingCode(),
+                                idempotencyKey,
+                                jwt.getSubject()
+                        )
+                ))
+        );
+    }
+
+    @PostMapping("/private-room-purchase")
+    ApiResponse<OrderDetailResponse> createPrivateRoomPurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreatePrivateRoomPurchaseRequest request
+    ) {
+        return ApiResponse.success(
+                "PRIVATE_ROOM_PURCHASE_CREATED",
+                "Private-room payment order created",
+                OrderDetailResponse.fromDomain(createPrivateRoomPurchase.handle(
+                        CreatePrivateRoomPurchaseCommand.from(
+                                request.bookingCode(),
+                                idempotencyKey,
+                                jwt.getSubject()
+                        )
+                ))
+        );
+    }
+
+    @PostMapping("/pt-session-purchase")
+    ApiResponse<OrderDetailResponse> createPtSessionPurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreatePtSessionPurchaseRequest request
+    ) {
+        CreatePtSessionPurchaseCommand command = CreatePtSessionPurchaseCommand.from(
+                request.memberCode(),
+                request.branchCode(),
+                request.packagePlanCode(),
+                request.quantity(),
+                idempotencyKey,
+                jwt.getSubject()
+        );
+        return ApiResponse.success(
+                "PT_SESSION_PURCHASE_CREATED",
+                "PT-session purchase order created without a contract",
+                OrderDetailResponse.fromDomain(createPtSessionPurchase.handle(command))
+        );
+    }
+
+    @PostMapping("/class-pass-purchase")
+    ApiResponse<OrderDetailResponse> createClassPassPurchase(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody CreateClassPassPurchaseRequest request
+    ) {
+        CreateClassPassPurchaseCommand command = CreateClassPassPurchaseCommand.from(
+                request.memberCode(),
+                request.branchCode(),
+                request.packagePlanCode(),
+                request.quantity(),
+                idempotencyKey,
+                jwt.getSubject()
+        );
+        return ApiResponse.success(
+                "CLASS_PASS_PURCHASE_CREATED",
+                "Class-pass purchase order created without a contract",
+                OrderDetailResponse.fromDomain(createClassPassPurchase.handle(command))
+        );
     }
 
     @PostMapping("/package-purchase")

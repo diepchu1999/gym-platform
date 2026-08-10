@@ -9,6 +9,12 @@ public interface BranchAuthorizationService {
             SecurityPermission permission
     );
 
+    BranchPermissionGrant requireBranchPermissionGrant(
+            String keycloakUserId,
+            String branchCode,
+            SecurityPermission permission
+    );
+
     StaffPrincipalRef requireGlobalPermission(String keycloakUserId, SecurityPermission permission);
 
     StaffPrincipalRef resolveStaffPrincipal(String keycloakUserId);

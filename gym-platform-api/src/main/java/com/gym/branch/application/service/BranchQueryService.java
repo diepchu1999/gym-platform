@@ -2,6 +2,8 @@ package com.gym.branch.application.service;
 
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
+import com.gym.branch.api.BranchRoomDirectory;
+import com.gym.branch.api.BranchRoomRef;
 import com.gym.branch.application.port.in.GetBranchUseCase;
 import com.gym.branch.application.port.in.ListBranchesUseCase;
 import com.gym.branch.application.port.in.SearchBranchesUseCase;
@@ -17,10 +19,13 @@ import com.gym.shared.validation.Validations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Service
-class BranchQueryService implements SearchBranchesUseCase, GetBranchUseCase, ListBranchesUseCase, BranchDirectory {
+class BranchQueryService implements SearchBranchesUseCase, GetBranchUseCase, ListBranchesUseCase,
+        BranchDirectory, BranchRoomDirectory {
     private final ReadBranchPort readBranchPort;
 
     BranchQueryService(ReadBranchPort readBranchPort) {
@@ -64,5 +69,29 @@ class BranchQueryService implements SearchBranchesUseCase, GetBranchUseCase, Lis
     public Optional<BranchRef> findRefByCode(String code) {
         String normalizedCode = Validations.requireText(code, "code");
         return readBranchPort.findRefByCode(normalizedCode);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BranchRef> findRefsByIds(Collection<Long> ids) {
+        return readBranchPort.findRefsByIds(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<BranchRoomRef> findRefByBranchAndCode(
+            String branchCode,
+            String roomCode
+    ) {
+        return readBranchPort.findRoomRefByBranchAndCode(
+                Validations.requireText(branchCode, "branchCode"),
+                Validations.requireText(roomCode, "roomCode")
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BranchRoomRef> findRoomRefsByIds(Collection<Long> ids) {
+        return readBranchPort.findRoomRefsByIds(ids);
     }
 }

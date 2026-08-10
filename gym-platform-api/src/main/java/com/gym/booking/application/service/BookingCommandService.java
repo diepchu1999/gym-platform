@@ -4,12 +4,15 @@ import com.gym.booking.api.BookingProvisioning;
 import com.gym.booking.api.BookingRef;
 import com.gym.booking.api.BookingResourceRef;
 import com.gym.booking.api.ConfirmedBookingRequest;
+import com.gym.booking.api.PendingBookingRef;
+import com.gym.booking.api.PendingPaymentBookingRequest;
 import com.gym.booking.application.command.CreateBookingCommand;
 import com.gym.booking.application.port.in.BookingLifecycleAutomationUseCase;
 import com.gym.booking.application.port.in.CreateBookingUseCase;
 import com.gym.booking.application.port.out.WriteBookingPort;
 import com.gym.booking.application.view.CreatedBookingDetail;
 import com.gym.booking.domain.BookingActorType;
+import com.gym.booking.domain.BookingActionRoutingPolicy;
 import com.gym.booking.domain.BookingEventType;
 import com.gym.booking.domain.BookingHoldPolicy;
 import com.gym.booking.domain.BookingPaymentStatus;
@@ -85,6 +88,7 @@ class BookingCommandService implements CreateBookingUseCase, BookingProvisioning
     @Override
     @Transactional
     public CreatedBookingDetail handle(CreateBookingCommand command) {
+        BookingActionRoutingPolicy.requireGenericActionSupported(command.bookingType());
         BranchRef branch = branchDirectory.findRefByCode(command.branchCode())
                 .orElseThrow(() -> DomainException.validation(
                         "branchCode not found: " + command.branchCode()
@@ -201,6 +205,71 @@ class BookingCommandService implements CreateBookingUseCase, BookingProvisioning
                 "Booking confirmed after entitlement was consumed by the owning module"
         );
         return new BookingRef(inserted.id(), inserted.code(), BookingStatus.CONFIRMED.name());
+    }
+
+    @Override
+    @Transactional
+    public PendingBookingRef createPendingPayment(PendingPaymentBookingRequest request) {
+        if (request == null) {
+            throw DomainException.validation("pending payment booking request is required");
+        }
+        BookingType bookingType = Enums.requireStrict(
+                BookingType.class,
+                "bookingType",
+                request.bookingType()
+        );
+        BookingPeriod period = BookingPeriod.of(request.startTime(), request.endTime());
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime holdExpiresAt = BookingHoldPolicy.calculateExpiry(
+                now,
+                period.startTime(),
+                paymentHoldDuration,
+                minimumLeadTime
+        );
+        List<BookingResource> resources = normalizeProvisionedResources(
+                bookingType,
+                request.resources()
+        );
+        QuotaAllocation quota = normalizeOptionalQuota(
+                request.reservedQuotaType(),
+                request.reservedQuotaAmount()
+        );
+        if (request.staffActorId() <= 0) {
+            throw DomainException.validation("staffActorId must be > 0");
+        }
+        MemberRef member = memberDirectory.findRefById(request.memberId())
+                .orElseThrow(() -> DomainException.validation(
+                        "memberId not found: " + request.memberId()
+                ));
+        BranchRef branch = branchDirectory.findRefById(request.branchId())
+                .orElseThrow(() -> DomainException.validation(
+                        "branchId not found: " + request.branchId()
+                ));
+        requireActiveBranch(branch);
+        automation.expireOverlappingHolds(period, resources, now);
+
+        WriteBookingPort.InsertedBooking inserted = createBooking(
+                new WriteBookingPort.NewBooking(
+                        bookingType,
+                        member.id(),
+                        branch.id(),
+                        period,
+                        BookingStatus.PENDING_PAYMENT,
+                        BookingPaymentStatus.PENDING_PAYMENT,
+                        quota.type(),
+                        quota.amount()
+                ),
+                resources,
+                holdExpiresAt,
+                new EventActor(BookingActorType.STAFF, request.staffActorId()),
+                "Paid booking reservation created by the owning vertical"
+        );
+        return new PendingBookingRef(
+                inserted.id(),
+                inserted.code(),
+                BookingStatus.PENDING_PAYMENT.name(),
+                holdExpiresAt
+        );
     }
 
     @Override
@@ -329,6 +398,24 @@ class BookingCommandService implements CreateBookingUseCase, BookingProvisioning
         return amount;
     }
 
+    private static QuotaAllocation normalizeOptionalQuota(
+            String quotaType,
+            BigDecimal quotaAmount
+    ) {
+        if (quotaType == null && quotaAmount == null) {
+            return new QuotaAllocation(null, null);
+        }
+        if (quotaType == null || quotaAmount == null) {
+            throw DomainException.validation(
+                    "reservedQuotaType and reservedQuotaAmount must be provided together"
+            );
+        }
+        return new QuotaAllocation(
+                Enums.requireStrict(BookingQuotaType.class, "reservedQuotaType", quotaType),
+                requirePositiveQuota(quotaAmount)
+        );
+    }
+
     private static void requireActiveBranch(BranchRef branch) {
         if (!branch.active()) {
             throw DomainException.validation("Branch is inactive: " + branch.code());
@@ -340,6 +427,16 @@ class BookingCommandService implements CreateBookingUseCase, BookingProvisioning
             return DomainException.conflict("Member already has an overlapping booking");
         }
         if (SqlErrors.mentionsConstraint(exception, RESOURCE_OVERLAP_CONSTRAINT)) {
+            if (SqlErrors.mentionsText(exception, "MASSAGE_ROOM")) {
+                return DomainException.conflict(
+                        "Massage room is already reserved for this period"
+                );
+            }
+            if (SqlErrors.mentionsText(exception, "MASSAGE_STAFF")) {
+                return DomainException.conflict(
+                        "Massage staff is already reserved for this period"
+                );
+            }
             return DomainException.conflict("Booking resource is already reserved for this period");
         }
         throw exception;
@@ -384,5 +481,8 @@ class BookingCommandService implements CreateBookingUseCase, BookingProvisioning
     }
 
     private record EventActor(BookingActorType type, Long id) {
+    }
+
+    private record QuotaAllocation(BookingQuotaType type, BigDecimal amount) {
     }
 }

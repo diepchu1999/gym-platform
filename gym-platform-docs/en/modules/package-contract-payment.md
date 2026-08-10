@@ -198,6 +198,11 @@ Installment Application:
 - Payment, contract, and membership append outbox events through the `messaging`
   module in the same transaction. This stage only writes `PENDING` outbox rows;
   there is no relay/Kafka yet.
+- Private-room payment uses a contract-free `PRIVATE_ROOM` order with exactly
+  one `SESSION` item referencing the booking. Amount and currency come from the
+  private-room-owned snapshot and are rechecked through `privateroom.api` before
+  accepting money. Valid activation moves reserved quota to used quota and then
+  confirms the booking in one transaction; callback replay repeats neither step.
 
 ## Edge Cases
 

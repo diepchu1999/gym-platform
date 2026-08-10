@@ -1,6 +1,7 @@
 package com.gym.branch.adapter.out.persistence;
 
 import com.gym.branch.api.BranchRef;
+import com.gym.branch.api.BranchRoomRef;
 import com.gym.branch.application.port.out.ReadBranchPort;
 import com.gym.branch.application.query.SearchBranchesQuery;
 import com.gym.branch.application.view.BranchDetail;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -109,5 +111,47 @@ class BranchReadAdapter implements ReadBranchPort {
         } catch (EmptyResultDataAccessException e) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public List<BranchRef> findRefsByIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(BranchSqlPaths.FIND_BRANCH_REFS_BY_IDS),
+                new MapSqlParameterSource("ids", ids),
+                BranchRowMappers.BRANCH_REF
+        );
+    }
+
+    @Override
+    public Optional<BranchRoomRef> findRoomRefByBranchAndCode(
+            String branchCode,
+            String roomCode
+    ) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BranchSqlPaths.FIND_ROOM_REF_BY_BRANCH_AND_CODE),
+                    new MapSqlParameterSource()
+                            .addValue("branchCode", branchCode, Types.VARCHAR)
+                            .addValue("roomCode", roomCode, Types.VARCHAR),
+                    BranchRowMappers.BRANCH_ROOM_REF
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public List<BranchRoomRef> findRoomRefsByIds(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(BranchSqlPaths.FIND_ROOM_REFS_BY_IDS),
+                new MapSqlParameterSource("ids", ids),
+                BranchRowMappers.BRANCH_ROOM_REF
+        );
     }
 }

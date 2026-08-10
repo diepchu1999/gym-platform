@@ -94,6 +94,8 @@ BR-034: Customer can pay online or at counter based on 1-session PT price.
 
 BR-035: PT rating must be anonymous to PT but visible to manager for internal handling.
 
+BR-060: When a trainer is promoted to a new tier, a PT pass from the previous tier may continue to book that trainer if that same pass already has at least one completed session with the trainer. Existing bookings are unaffected. Without a completed session, the member must use a pass for the new tier or select another trainer within the pass tier. This grandfathered entitlement ends when the pass is exhausted or expires.
+
 ## Private Room
 
 BR-036: Private room is a limited resource and must be booked by hour.
@@ -102,6 +104,10 @@ BR-037: Each private room has branch, room status, availability, and booking sch
 
 BR-038: Private room cannot be booked while under maintenance, closed, cleaning, or already booked.
 
+BR-061: A VIP member with insufficient monthly private-room quota may still book a room. The system consumes all remaining quota minutes for the booking month and charges only for the excess time at the room's hourly rate. If that charge is not paid within the hold period, the booking expires and all held quota minutes are returned to the member.
+
+BR-062: A non-VIP member may book a private room by paying for the full usage duration at the room's hourly rate; no private-room quota is allocated or consumed.
+
 ## Massage
 
 BR-039: Massage service is available to VIP members with 3 free sessions per week.
@@ -109,6 +115,8 @@ BR-039: Massage service is available to VIP members with 3 free sessions per wee
 BR-040: Massage duration follows operational process and can be configured internally per service type.
 
 BR-041: Massage booking must avoid staff and room schedule conflicts.
+
+BR-063: A non-VIP member may book a massage service by paying the full service price; no free massage entitlement is allocated or consumed. The weekly free-massage entitlement in BR-039 applies only to VIP members and does not restrict non-VIP members from accessing paid massage services.
 
 ## Contract & Payment
 

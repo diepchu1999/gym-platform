@@ -1,5 +1,10 @@
 package com.gym.booking.application.service;
 
+import com.gym.booking.api.BookingCancellationRef;
+import com.gym.booking.api.BookingOwnedActionRequest;
+import com.gym.booking.api.BookingOwnedCancellationRequest;
+import com.gym.booking.api.BookingOwnedLifecycle;
+import com.gym.booking.api.BookingRef;
 import com.gym.booking.application.command.BookingActionCommand;
 import com.gym.booking.application.command.CancelBookingCommand;
 import com.gym.booking.application.port.in.ManageBookingLifecycleUseCase;
@@ -9,6 +14,7 @@ import com.gym.booking.application.port.out.WriteBookingPort;
 import com.gym.booking.application.view.BookingActionDetail;
 import com.gym.booking.application.view.BookingCancellationDetail;
 import com.gym.booking.domain.Booking;
+import com.gym.booking.domain.BookingActionRoutingPolicy;
 import com.gym.booking.domain.BookingActorType;
 import com.gym.booking.domain.BookingCancellationOrigin;
 import com.gym.booking.domain.BookingCancellationPolicy;
@@ -16,6 +22,7 @@ import com.gym.booking.domain.BookingEventType;
 import com.gym.booking.domain.BookingLifecyclePolicy;
 import com.gym.booking.domain.BookingNoShowPolicy;
 import com.gym.booking.domain.BookingStatus;
+import com.gym.booking.domain.BookingType;
 import com.gym.booking.domain.RestorationEligibility;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
@@ -23,6 +30,8 @@ import com.gym.messaging.api.OutboxRecorder;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
+import com.gym.shared.validation.Enums;
+import com.gym.shared.validation.Validations;
 import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +42,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Service
-class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
+class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
+        BookingOwnedLifecycle {
+    private static final int CANCELLATION_REASON_MAX_LENGTH = 2000;
     private final ReadBookingPort readBookingPort;
     private final WriteBookingLifecyclePort lifecyclePort;
     private final WriteBookingPort writeBookingPort;
@@ -68,18 +79,29 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
                 command.keycloakUserId(),
                 SecurityPermission.BOOKING_MANAGE
         );
+        return checkIn(authorized.booking(), authorized.staff().id());
+    }
+
+    @Override
+    @Transactional
+    public BookingRef checkIn(BookingOwnedActionRequest request) {
+        Booking booking = requireOwnedBooking(request);
+        return toRef(checkIn(booking, request.staffActorId()), booking.id());
+    }
+
+    private BookingActionDetail checkIn(Booking booking, long staffActorId) {
         OffsetDateTime now = OffsetDateTime.now(clock);
-        BookingLifecyclePolicy.requireCanCheckIn(authorized.booking(), now);
+        BookingLifecyclePolicy.requireCanCheckIn(booking, now);
         WriteBookingLifecyclePort.TransitionedBooking transitioned = lifecyclePort
-                .markCheckedIn(command.bookingCode(), authorized.booking().status())
-                .orElseThrow(() -> concurrentTransition(command.bookingCode()));
+                .markCheckedIn(booking.code(), booking.status())
+                .orElseThrow(() -> concurrentTransition(booking.code()));
         recordStaffEvent(
                 transitioned.id(),
                 BookingEventType.CHECKED_IN,
-                authorized.staff().id(),
+                staffActorId,
                 "Member checked in for booking"
         );
-        return actionDetail(transitioned, now, authorized.booking().customerConfirmationDeadline());
+        return actionDetail(transitioned, now, booking.customerConfirmationDeadline());
     }
 
     @Override
@@ -90,15 +112,26 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
                 command.keycloakUserId(),
                 SecurityPermission.BOOKING_MANAGE
         );
-        BookingLifecyclePolicy.requireCanStart(authorized.booking());
+        return start(authorized.booking(), authorized.staff().id());
+    }
+
+    @Override
+    @Transactional
+    public BookingRef start(BookingOwnedActionRequest request) {
+        Booking booking = requireOwnedBooking(request);
+        return toRef(start(booking, request.staffActorId()), booking.id());
+    }
+
+    private BookingActionDetail start(Booking booking, long staffActorId) {
+        BookingLifecyclePolicy.requireCanStart(booking);
         OffsetDateTime now = OffsetDateTime.now(clock);
         WriteBookingLifecyclePort.TransitionedBooking transitioned = lifecyclePort
-                .markInProgress(command.bookingCode())
-                .orElseThrow(() -> concurrentTransition(command.bookingCode()));
+                .markInProgress(booking.code())
+                .orElseThrow(() -> concurrentTransition(booking.code()));
         recordStaffEvent(
                 transitioned.id(),
                 BookingEventType.STARTED,
-                authorized.staff().id(),
+                staffActorId,
                 "Booking service started"
         );
         return actionDetail(transitioned, now, null);
@@ -112,15 +145,26 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
                 command.keycloakUserId(),
                 SecurityPermission.BOOKING_MANAGE
         );
-        BookingLifecyclePolicy.requireCanComplete(authorized.booking());
+        return complete(authorized.booking(), authorized.staff().id());
+    }
+
+    @Override
+    @Transactional
+    public BookingRef complete(BookingOwnedActionRequest request) {
+        Booking booking = requireOwnedBooking(request);
+        return toRef(complete(booking, request.staffActorId()), booking.id());
+    }
+
+    private BookingActionDetail complete(Booking booking, long staffActorId) {
+        BookingLifecyclePolicy.requireCanComplete(booking);
         OffsetDateTime now = OffsetDateTime.now(clock);
         WriteBookingLifecyclePort.TransitionedBooking transitioned = lifecyclePort
-                .markCompleted(command.bookingCode())
-                .orElseThrow(() -> concurrentTransition(command.bookingCode()));
+                .markCompleted(booking.code())
+                .orElseThrow(() -> concurrentTransition(booking.code()));
         recordStaffEvent(
                 transitioned.id(),
                 BookingEventType.COMPLETED,
-                authorized.staff().id(),
+                staffActorId,
                 "Booking service completed"
         );
         return actionDetail(transitioned, now, null);
@@ -157,25 +201,36 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
                 command.keycloakUserId(),
                 SecurityPermission.BOOKING_MANAGE
         );
+        return markNoShow(authorized.booking(), authorized.staff().id());
+    }
+
+    @Override
+    @Transactional
+    public BookingRef markNoShow(BookingOwnedActionRequest request) {
+        Booking booking = requireOwnedBooking(request);
+        return toRef(markNoShow(booking, request.staffActorId()), booking.id());
+    }
+
+    private BookingActionDetail markNoShow(Booking booking, long staffActorId) {
         OffsetDateTime now = OffsetDateTime.now(clock);
-        BookingNoShowPolicy.requireCanMarkNoShow(authorized.booking(), now);
-        OffsetDateTime deadline = BookingNoShowPolicy.deadline(authorized.booking());
+        BookingNoShowPolicy.requireCanMarkNoShow(booking, now);
+        OffsetDateTime deadline = BookingNoShowPolicy.deadline(booking);
         WriteBookingLifecyclePort.TransitionedBooking transitioned = lifecyclePort
                 .markNoShow(
-                        command.bookingCode(),
-                        authorized.booking().status(),
+                        booking.code(),
+                        booking.status(),
                         now,
                         deadline
                 )
-                .orElseThrow(() -> concurrentTransition(command.bookingCode()));
+                .orElseThrow(() -> concurrentTransition(booking.code()));
         lifecyclePort.releaseResourceSlots(transitioned.id(), now);
         recordStaffEvent(
                 transitioned.id(),
                 BookingEventType.NO_SHOW,
-                authorized.staff().id(),
+                staffActorId,
                 "Customer did not arrive by " + deadline + "; no restoration is eligible"
         );
-        recordNoShowOutbox(authorized.booking(), now);
+        recordNoShowOutbox(booking, now);
         return actionDetail(transitioned, now, deadline);
     }
 
@@ -195,6 +250,33 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
         );
     }
 
+    @Override
+    @Transactional
+    public BookingCancellationRef cancel(BookingOwnedCancellationRequest request) {
+        Booking booking = requireOwnedBooking(request);
+        BookingCancellationOrigin origin = Enums.requireStrict(
+                BookingCancellationOrigin.class,
+                "cancellationOrigin",
+                request.cancellationOrigin()
+        );
+        String reason = requireCancellationReason(request.reason());
+        BookingCancellationDetail detail = cancel(
+                booking,
+                request.staffActorId(),
+                origin,
+                reason
+        );
+        RestorationEligibility restoration = detail.restoration();
+        return new BookingCancellationRef(
+                booking.id(),
+                detail.bookingCode(),
+                detail.status().name(),
+                restoration.restorationEligible(),
+                restoration.refundEligible(),
+                restoration.quotaRestorationEligible()
+        );
+    }
+
     private BookingCancellationDetail cancel(
             CancelBookingCommand command,
             BookingCancellationOrigin origin,
@@ -205,38 +287,100 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
                 command.keycloakUserId(),
                 permission
         );
+        return cancel(
+                authorized.booking(),
+                authorized.staff().id(),
+                origin,
+                command.reason()
+        );
+    }
+
+    private BookingCancellationDetail cancel(
+            Booking booking,
+            long staffActorId,
+            BookingCancellationOrigin origin,
+            String reason
+    ) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         RestorationEligibility restoration = BookingCancellationPolicy.evaluate(
-                authorized.booking(),
+                booking,
                 origin,
                 now
         );
         WriteBookingLifecyclePort.TransitionedBooking transitioned = lifecyclePort
                 .cancel(
-                        command.bookingCode(),
-                        authorized.booking().status(),
+                        booking.code(),
+                        booking.status(),
                         origin,
-                        command.reason()
+                        reason
                 )
-                .orElseThrow(() -> concurrentTransition(command.bookingCode()));
+                .orElseThrow(() -> concurrentTransition(booking.code()));
         lifecyclePort.releaseResourceSlots(transitioned.id(), now);
         lifecyclePort.releaseHeldHold(transitioned.id());
         recordStaffEvent(
                 transitioned.id(),
                 BookingEventType.CANCELLED,
-                authorized.staff().id(),
-                cancellationEventNote(origin, command.reason(), restoration)
+                staffActorId,
+                cancellationEventNote(origin, reason, restoration)
         );
-        recordCancellationOutbox(authorized.booking(), origin, command.reason(), now, restoration);
+        recordCancellationOutbox(booking, origin, reason, now, restoration);
         // TODO(P8 audit): record staff cancellation as a sensitive audit action.
         return new BookingCancellationDetail(
                 transitioned.code(),
                 transitioned.status(),
                 origin,
-                command.reason(),
+                reason,
                 now,
                 restoration
         );
+    }
+
+    private Booking requireOwnedBooking(BookingOwnedActionRequest request) {
+        if (request == null) {
+            throw DomainException.validation("booking action request is required");
+        }
+        return requireOwnedBooking(
+                request.bookingCode(),
+                request.expectedBookingType(),
+                request.staffActorId()
+        );
+    }
+
+    private Booking requireOwnedBooking(BookingOwnedCancellationRequest request) {
+        if (request == null) {
+            throw DomainException.validation("booking cancellation request is required");
+        }
+        return requireOwnedBooking(
+                request.bookingCode(),
+                request.expectedBookingType(),
+                request.staffActorId()
+        );
+    }
+
+    private Booking requireOwnedBooking(
+            String bookingCode,
+            String expectedBookingType,
+            long staffActorId
+    ) {
+        String normalizedCode = Validations.requireText(bookingCode, "bookingCode");
+        BookingType expectedType = Enums.requireStrict(
+                BookingType.class,
+                "expectedBookingType",
+                expectedBookingType
+        );
+        if (staffActorId <= 0) {
+            throw DomainException.validation("staffActorId must be > 0");
+        }
+        Booking booking = readBookingPort.findByCode(normalizedCode)
+                .orElseThrow(() -> DomainException.notFound(
+                        "Booking not found: " + normalizedCode
+                ));
+        if (booking.type() != expectedType) {
+            throw DomainException.validation(
+                    "Booking " + normalizedCode + " is not owned by " + expectedType
+            );
+        }
+        return booking;
     }
 
     private AuthorizedBooking requireAuthorized(
@@ -248,6 +392,7 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
                 .orElseThrow(() -> DomainException.notFound(
                         "Booking not found: " + bookingCode
                 ));
+        BookingActionRoutingPolicy.requireGenericActionSupported(booking.type());
         BranchRef branch = branchDirectory.findRefById(booking.branchId())
                 .orElseThrow(() -> DomainException.conflict(
                         "Booking branch no longer exists: " + booking.branchId()
@@ -345,6 +490,18 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase {
                 actionAt,
                 deadline
         );
+    }
+
+    private static BookingRef toRef(BookingActionDetail detail, long bookingId) {
+        return new BookingRef(bookingId, detail.bookingCode(), detail.status().name());
+    }
+
+    private static String requireCancellationReason(String reason) {
+        String normalized = Validations.requireText(reason, "reason");
+        if (normalized.length() > CANCELLATION_REASON_MAX_LENGTH) {
+            throw DomainException.validation("reason must not exceed 2000 characters");
+        }
+        return normalized;
     }
 
     private static DomainException concurrentTransition(String bookingCode) {

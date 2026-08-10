@@ -1,5 +1,11 @@
 package com.gym.booking.application.service;
 
+import com.gym.booking.api.BookingInterruptionRef;
+import com.gym.booking.api.BookingOwnedInterruption;
+import com.gym.booking.api.BookingOwnedInterruptionRequest;
+import com.gym.booking.api.BookingOwnedResourceReassignmentRequest;
+import com.gym.booking.api.BookingResourceReassignmentRef;
+import com.gym.booking.api.BookingResourceRef;
 import com.gym.booking.application.command.InterruptBookingCommand;
 import com.gym.booking.application.command.ReassignBookingResourceCommand;
 import com.gym.booking.application.port.in.ManageBookingInterruptionUseCase;
@@ -10,6 +16,7 @@ import com.gym.booking.application.port.out.WriteBookingPort;
 import com.gym.booking.application.view.BookingInterruptionDetail;
 import com.gym.booking.application.view.BookingResourceReassignmentDetail;
 import com.gym.booking.domain.Booking;
+import com.gym.booking.domain.BookingActionRoutingPolicy;
 import com.gym.booking.domain.BookingActorType;
 import com.gym.booking.domain.BookingEventType;
 import com.gym.booking.domain.BookingInterruptionDecision;
@@ -17,6 +24,8 @@ import com.gym.booking.domain.BookingInterruptionPolicy;
 import com.gym.booking.domain.BookingInterruptionReason;
 import com.gym.booking.domain.BookingPeriod;
 import com.gym.booking.domain.BookingResource;
+import com.gym.booking.domain.BookingResourceType;
+import com.gym.booking.domain.BookingType;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.messaging.api.OutboxRecorder;
@@ -24,6 +33,8 @@ import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
 import com.gym.shared.persistence.SqlErrors;
+import com.gym.shared.validation.Enums;
+import com.gym.shared.validation.Validations;
 import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -36,7 +47,8 @@ import java.util.List;
 import java.util.Map;
 
 @Service
-class BookingInterruptionCommandService implements ManageBookingInterruptionUseCase {
+class BookingInterruptionCommandService implements ManageBookingInterruptionUseCase,
+        BookingOwnedInterruption {
     private static final String RESOURCE_OVERLAP_CONSTRAINT = "ex_resource_overlap";
 
     private final ReadBookingPort readBookingPort;
@@ -75,43 +87,55 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                 command.bookingCode(),
                 command.keycloakUserId()
         );
-        OffsetDateTime occurredAt = OffsetDateTime.now(clock);
-        BookingInterruptionDecision decision = BookingInterruptionPolicy.evaluateAbort(
+        return interrupt(
                 authorized.booking(),
                 command.reason(),
+                authorized.staff().id()
+        );
+    }
+
+    private BookingInterruptionDetail interrupt(
+            Booking booking,
+            BookingInterruptionReason reason,
+            long staffActorId
+    ) {
+        OffsetDateTime occurredAt = OffsetDateTime.now(clock);
+        BookingInterruptionDecision decision = BookingInterruptionPolicy.evaluateAbort(
+                booking,
+                reason,
                 occurredAt
         );
         WriteBookingInterruptionPort.GuardedBooking aborted = interruptionPort.abort(
-                        command.bookingCode(),
-                        authorized.booking().status(),
+                        booking.code(),
+                        booking.status(),
                         occurredAt
                 )
-                .orElseThrow(() -> concurrentAction(command.bookingCode()));
+                .orElseThrow(() -> concurrentAction(booking.code()));
         lifecyclePort.releaseResourceSlots(aborted.id(), occurredAt);
 
         WriteBookingInterruptionPort.InsertedInterruption inserted = insertInterruption(
                 aborted.id(),
-                command.reason(),
+                reason,
                 decision,
                 null,
                 null,
-                authorized.staff().id(),
+                staffActorId,
                 occurredAt
         );
         recordEvent(
                 aborted.id(),
                 BookingEventType.ABORTED,
-                authorized.staff().id(),
+                staffActorId,
                 "Session aborted; interruption=" + inserted.code()
-                        + "; reason=" + command.reason()
+                        + "; reason=" + reason
                         + "; resolution=" + decision.resolution()
                         + "; approvalStatus=" + decision.approvalStatus()
         );
         recordOutbox(
                 "BookingInterrupted",
-                authorized.booking(),
+                booking,
                 inserted.code(),
-                command.reason().name(),
+                reason.name(),
                 decision,
                 occurredAt,
                 null,
@@ -122,7 +146,7 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                 inserted.code(),
                 aborted.code(),
                 aborted.status(),
-                command.reason(),
+                reason,
                 decision.resolution(),
                 decision.approvalStatus(),
                 decision.restoration(),
@@ -139,81 +163,97 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                 command.bookingCode(),
                 command.keycloakUserId()
         );
+        return reassignResource(
+                authorized.booking(),
+                command.reason(),
+                command.currentResource(),
+                command.replacementResource(),
+                authorized.staff().id()
+        );
+    }
+
+    private BookingResourceReassignmentDetail reassignResource(
+            Booking booking,
+            BookingInterruptionReason reason,
+            BookingResource currentResource,
+            BookingResource replacementResource,
+            long staffActorId
+    ) {
         OffsetDateTime occurredAt = OffsetDateTime.now(clock);
         BookingInterruptionDecision decision =
                 BookingInterruptionPolicy.evaluateResourceReassignment(
-                        authorized.booking(),
-                        command.reason(),
+                        booking,
+                        reason,
                         occurredAt
                 );
         BookingPeriod remainingPeriod = BookingInterruptionPolicy.remainingPeriod(
-                authorized.booking(),
+                booking,
                 occurredAt
         );
 
         try {
             WriteBookingInterruptionPort.GuardedBooking guarded = interruptionPort
                     .guardResourceReassignment(
-                            command.bookingCode(),
-                            authorized.booking().status(),
+                            booking.code(),
+                            booking.status(),
                             occurredAt
                     )
-                    .orElseThrow(() -> concurrentAction(command.bookingCode()));
+                    .orElseThrow(() -> concurrentAction(booking.code()));
             int released = interruptionPort.releaseActiveResource(
                     guarded.id(),
-                    command.currentResource(),
+                    currentResource,
                     occurredAt
             );
             if (released != 1) {
                 throw DomainException.conflict(
                         "Current booking resource is not active: "
-                                + resourceLabel(command.currentResource())
+                                + resourceLabel(currentResource)
                 );
             }
             writeBookingPort.insertResourceSlots(
                     guarded.id(),
                     remainingPeriod,
-                    List.of(command.replacementResource())
+                    List.of(replacementResource)
             );
 
             WriteBookingInterruptionPort.InsertedInterruption inserted = insertInterruption(
                     guarded.id(),
-                    command.reason(),
+                    reason,
                     decision,
-                    command.currentResource(),
-                    command.replacementResource(),
-                    authorized.staff().id(),
+                    currentResource,
+                    replacementResource,
+                    staffActorId,
                     occurredAt
             );
             recordEvent(
                     guarded.id(),
                     BookingEventType.RESOURCE_REASSIGNED,
-                    authorized.staff().id(),
+                    staffActorId,
                     "Resource reassigned; interruption=" + inserted.code()
-                            + "; from=" + resourceLabel(command.currentResource())
-                            + "; to=" + resourceLabel(command.replacementResource())
+                            + "; from=" + resourceLabel(currentResource)
+                            + "; to=" + resourceLabel(replacementResource)
             );
             recordOutbox(
                     "BookingResourceReassigned",
-                    authorized.booking(),
+                    booking,
                     inserted.code(),
-                    command.reason().name(),
+                    reason.name(),
                     decision,
                     occurredAt,
-                    command.currentResource(),
-                    command.replacementResource()
+                    currentResource,
+                    replacementResource
             );
 
             return new BookingResourceReassignmentDetail(
                     inserted.code(),
                     guarded.code(),
                     guarded.status(),
-                    command.reason(),
+                    reason,
                     decision.resolution(),
                     decision.approvalStatus(),
                     decision.restoration(),
-                    command.currentResource(),
-                    command.replacementResource(),
+                    currentResource,
+                    replacementResource,
                     remainingPeriod,
                     occurredAt
             );
@@ -227,11 +267,133 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
         }
     }
 
+    @Override
+    @Transactional
+    public BookingInterruptionRef interrupt(BookingOwnedInterruptionRequest request) {
+        if (request == null) {
+            throw DomainException.validation("booking interruption request is required");
+        }
+        Booking booking = requireOwnedBooking(
+                request.bookingCode(),
+                request.expectedBookingType(),
+                request.staffActorId()
+        );
+        BookingInterruptionReason reason = Enums.requireStrict(
+                BookingInterruptionReason.class,
+                "reason",
+                request.reason()
+        );
+        BookingInterruptionDetail detail = interrupt(
+                booking,
+                reason,
+                request.staffActorId()
+        );
+        return new BookingInterruptionRef(
+                detail.interruptionCode(),
+                booking.id(),
+                detail.bookingCode(),
+                detail.status().name(),
+                detail.resolution().name(),
+                detail.approvalStatus().name(),
+                detail.restoration().restorationEligible(),
+                detail.restoration().refundEligible(),
+                detail.restoration().quotaRestorationEligible()
+        );
+    }
+
+    @Override
+    @Transactional
+    public BookingResourceReassignmentRef reassignResource(
+            BookingOwnedResourceReassignmentRequest request
+    ) {
+        if (request == null) {
+            throw DomainException.validation("booking resource reassignment request is required");
+        }
+        Booking booking = requireOwnedBooking(
+                request.bookingCode(),
+                request.expectedBookingType(),
+                request.staffActorId()
+        );
+        BookingInterruptionReason reason = Enums.requireStrict(
+                BookingInterruptionReason.class,
+                "reason",
+                request.reason()
+        );
+        BookingResource previous = toDomain(request.currentResource(), "currentResource");
+        BookingResource replacement = toDomain(
+                request.replacementResource(),
+                "replacementResource"
+        );
+        if (previous.equals(replacement)) {
+            throw DomainException.validation("replacementResource must differ from currentResource");
+        }
+        BookingResourceReassignmentDetail detail = reassignResource(
+                booking,
+                reason,
+                previous,
+                replacement,
+                request.staffActorId()
+        );
+        return new BookingResourceReassignmentRef(
+                detail.interruptionCode(),
+                booking.id(),
+                detail.bookingCode(),
+                detail.status().name(),
+                toApi(detail.previousResource()),
+                toApi(detail.replacementResource())
+        );
+    }
+
+    private Booking requireOwnedBooking(
+            String bookingCode,
+            String expectedBookingType,
+            long staffActorId
+    ) {
+        String normalizedCode = Validations.requireText(bookingCode, "bookingCode");
+        BookingType expectedType = Enums.requireStrict(
+                BookingType.class,
+                "expectedBookingType",
+                expectedBookingType
+        );
+        if (staffActorId <= 0) {
+            throw DomainException.validation("staffActorId must be > 0");
+        }
+        Booking booking = readBookingPort.findByCode(normalizedCode)
+                .orElseThrow(() -> DomainException.notFound(
+                        "Booking not found: " + normalizedCode
+                ));
+        if (booking.type() != expectedType) {
+            throw DomainException.validation(
+                    "Booking " + normalizedCode + " is not owned by " + expectedType
+            );
+        }
+        return booking;
+    }
+
+    private static BookingResource toDomain(BookingResourceRef resource, String field) {
+        if (resource == null) {
+            throw DomainException.validation(field + " is required");
+        }
+        return BookingResource.of(
+                Enums.requireStrict(
+                        BookingResourceType.class,
+                        field + ".resourceType",
+                        resource.resourceType()
+                ),
+                resource.resourceId()
+        );
+    }
+
+    private static BookingResourceRef toApi(BookingResource resource) {
+        return new BookingResourceRef(resource.type().name(), resource.id());
+    }
+
     private AuthorizedBooking requireAuthorized(String bookingCode, String keycloakUserId) {
         Booking booking = readBookingPort.findByCode(bookingCode)
                 .orElseThrow(() -> DomainException.notFound(
                         "Booking not found: " + bookingCode
                 ));
+        BookingActionRoutingPolicy.requireGenericActionSupported(booking.type());
         BranchRef branch = branchDirectory.findRefById(booking.branchId())
                 .orElseThrow(() -> DomainException.conflict(
                         "Booking branch no longer exists: " + booking.branchId()

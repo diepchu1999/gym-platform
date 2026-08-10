@@ -6,6 +6,7 @@ import com.gym.identity.api.RolePermissionDirectory;
 import com.gym.identity.api.UserAccountDirectory;
 import com.gym.identity.api.UserAccountRef;
 import com.gym.security.api.BranchAuthorizationService;
+import com.gym.security.api.BranchPermissionGrant;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
 import com.gym.staff.api.StaffAssignmentRef;
@@ -15,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 class BranchAuthorizationApplicationService implements BranchAuthorizationService {
@@ -43,24 +46,40 @@ class BranchAuthorizationApplicationService implements BranchAuthorizationServic
             String branchCode,
             SecurityPermission permission
     ) {
+        return requireBranchPermissionGrant(
+                keycloakUserId,
+                branchCode,
+                permission
+        ).staff();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BranchPermissionGrant requireBranchPermissionGrant(
+            String keycloakUserId,
+            String branchCode,
+            SecurityPermission permission
+    ) {
         StaffPrincipalRef staff = resolveStaffPrincipal(keycloakUserId);
         BranchRef branch = branchDirectory.findRefByCode(requireText(branchCode, "branchCode"))
                 .orElseThrow(() -> DomainException.validation("branchCode not found: " + branchCode));
 
         List<StaffAssignmentRef> assignments = staffAuthorizationDirectory.listActiveAssignments(staff.id());
-        boolean allowed = assignments.stream()
+        Set<Long> grantingRoleIds = assignments.stream()
                 .filter(assignment -> appliesToBranch(assignment, branch.id()))
-                .anyMatch(assignment -> rolePermissionDirectory.roleHasPermission(
+                .filter(assignment -> rolePermissionDirectory.roleHasPermission(
                         assignment.roleId(),
                         permission.code()
-                ));
+                ))
+                .map(StaffAssignmentRef::roleId)
+                .collect(Collectors.toUnmodifiableSet());
 
-        if (!allowed) {
+        if (grantingRoleIds.isEmpty()) {
             throw DomainException.forbidden(
                     "Missing permission " + permission.code() + " for branch " + branch.code()
             );
         }
-        return staff;
+        return new BranchPermissionGrant(staff, grantingRoleIds);
     }
 
     @Override

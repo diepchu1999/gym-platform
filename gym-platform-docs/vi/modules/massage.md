@@ -3,63 +3,121 @@
 > Bản tiếng Việt (canonical). English: [`../../en/modules/massage.md`](../../en/modules/massage.md).
 
 ## Mục đích
-Quản lý booking massage VIP và booking massage trả phí thêm.
+
+Quản lý danh mục dịch vụ, phòng, lịch nhân viên, quota miễn phí hằng tuần và
+booking massage trả phí.
 
 ## Tác nhân
+
 - VIP Member
 - Member
 - Massage Staff
 - Receptionist
 - CSKH
 - Branch Manager
+- Operation Manager
 - Super Admin
 
-## Quy tắc nghiệp vụ
-- VIP được 3 lượt booking massage miễn phí mỗi tuần.
-- Tuần tính từ Thứ 2 đến Chủ nhật trừ khi nghiệp vụ đổi.
-- Sau khi hết quota miễn phí, booking massage phải trả phí.
-- Thời lượng massage theo quy trình vận hành của nhân viên và cấu hình nội bộ.
-- Nhân viên massage và phòng không được double-book.
-- No-show mất quota/tiền.
-- Hủy hợp lệ hoàn lại quota/tiền.
+## Quyền lợi và thanh toán
+
+- VIP còn lượt miễn phí trong tuần: hệ thống trừ một lượt bằng atomic update và
+  tạo booking `CONFIRMED`.
+- VIP đã hết lượt: hệ thống tạo booking `PENDING_PAYMENT`, không trừ thêm lượt;
+  giá lấy từ `massage_service.price` và currency lấy từ dịch vụ.
+- Member không phải VIP: được đặt dịch vụ trả phí toàn phần theo BR-063, không
+  được cấp và không tiêu lượt miễn phí.
+- Client chỉ gửi business code và không được gửi giá. Giá và currency được
+  snapshot vào `massage_booking`; thay đổi giá dịch vụ sau đó không tính lại
+  booking cũ.
+- Booking trả phí được gắn với một order `MASSAGE`. Thanh toán hợp lệ mới gọi
+  `booking.api.BookingProvisioning.confirmAfterPayment` để chuyển sang
+  `CONFIRMED`. Unique partial trên `payment_order_id` chống replay tạo liên kết
+  thứ hai.
+- No-show mất lượt hoặc khoản đã trả. Huỷ hợp lệ theo luật 10 giờ ghi nhận hoàn
+  tiền eligibility; nếu đã dùng lượt miễn phí thì hoàn đúng một lượt bằng
+  guarded update. Module massage không tự thực thi hoàn tiền.
+
+## Chu kỳ quota tuần
+
+- Tuần bắt đầu Thứ 2 và kết thúc Chủ nhật theo `Asia/Ho_Chi_Minh`.
+- Tuần được xác định từ `booking.startTime`, không phải thời điểm request.
+- Quota là snapshot của tuần. Nâng gói giữa tuần cập nhật
+  `total_free_count = GREATEST(mức hiện tại, mức mới)` để quyền lợi tăng có hiệu
+  lực ngay.
+- Hạ gói không thu hồi lượt đã cấp trong tuần hiện tại; mức thấp hơn áp dụng từ
+  tuần sau.
+- Nếu có nhiều membership VIP cùng hiệu lực, lấy mức cao nhất, không cộng dồn.
+
+## Tài nguyên và race condition
+
+Mỗi booking tạo đồng thời hai resource slot:
+
+- `MASSAGE_ROOM` cho phòng massage.
+- `MASSAGE_STAFF` cho nhân viên thực hiện.
+
+Exclusion constraint `booking.ex_resource_overlap` của P5 là chốt DB chống trùng
+lịch. Adapter dịch lỗi riêng để chỉ rõ trùng phòng hay trùng nhân viên. Lượt miễn
+phí được tiêu bằng `UPDATE ... WHERE free_used_count < total_free_count`; người
+thua khi giành lượt cuối nhận `409` kèm giá phải trả nếu đặt lại và không bị âm
+thầm chuyển sang booking trả phí.
 
 ## Luồng chính
-1. Member chọn dịch vụ massage, chi nhánh và slot.
-2. Hệ thống kiểm tra trạng thái VIP và số lượt miễn phí đã dùng trong tuần.
-3. Hệ thống kiểm tra nhân viên/phòng massage còn trống.
-4. Nếu còn quota miễn phí, booking thành CONFIRMED.
-5. Nếu hết quota, booking thành PENDING_PAYMENT.
-6. Member đến và check-in.
-7. Nhân viên massage hoàn thành dịch vụ.
-8. Booking hoàn thành.
 
-## Trường dữ liệu gợi ý
+### Lượt miễn phí
 
-Massage Service:
-- id, code, name, internal_duration_minutes, price, active
+1. Lễ tân chọn member, chi nhánh, dịch vụ, phòng, nhân viên và giờ bắt đầu.
+2. Hệ thống kiểm member, phòng, nhân viên, availability và quota tại tuần của
+   `booking.startTime`.
+3. Hệ thống trừ một lượt, tạo booking `CONFIRMED` cùng hai resource slot và ghi
+   ledger massage trong một transaction.
+4. Check-in, start, complete hoặc huỷ đều đi qua action của module massage.
 
-Massage Room:
-- id, branch_id, name, status
+### Trả phí
 
-Massage Staff Availability:
-- id, staff_id, branch_id, start_time, end_time
+1. Hệ thống tạo booking `PENDING_PAYMENT` cùng hai resource slot, không tiêu
+   quota.
+2. `POST /api/v1/admin/orders/massage-purchase` tạo một order `MASSAGE` với một
+   item `SESSION` tham chiếu booking; `Idempotency-Key` là bắt buộc.
+3. Counter payment hoặc online payment/callback kiểm amount và currency với
+   snapshot server-side.
+4. Khi payment thành công, order chuyển `PAID` và booking chuyển `CONFIRMED`
+   trong cùng transaction. Callback lặp trả kết quả cũ, không xác nhận lại và
+   không tác động quota.
 
-Massage Booking Detail:
-- booking_id, massage_service_id, massage_room_id, massage_staff_id, free_quota_used, paid_amount
+## Một cửa cho thao tác ghi
 
-Massage Weekly Usage:
-- id, member_id, week_start_date, free_used_count
+Các action tạo, check-in, no-show, start, complete, huỷ và thay đổi vận hành của
+massage chỉ được gọi qua API/application service của module massage. Generic
+booking write từ chối type `MASSAGE`; chỉ detail, search, calendar và scheduler
+nội bộ của booking được dùng chung. Quy tắc này giữ ledger quota, resource slot
+và ownership nhân viên nhất quán.
 
-## Gợi ý API
-- `GET /massage-services`
-- `GET /massage/available-slots`
-- `POST /massage-bookings`
-- `POST /massage-bookings/{id}/cancel`
-- `POST /massage-bookings/{id}/complete`
+`MASSAGE_STAFF` chỉ thao tác attendance cho booking của chính mình khi quyền được
+cấp duy nhất từ role này. Quản lý có quyền tại chi nhánh được thao tác booking
+khác mà không bị ownership check chặn nhầm.
 
-## Tests
-- VIP đặt trong quota miễn phí.
-- Lượt thứ 4 trong tuần phải trả phí.
-- Chặn nhân viên double-book.
-- Chặn phòng double-book.
-- Hủy trước 10 giờ hoàn lại quota.
+## API chính
+
+- `POST /api/v1/admin/massage/services`
+- `POST /api/v1/admin/massage/rooms`
+- `PUT /api/v1/admin/massage/staff/{employeeCode}/availability`
+- `POST /api/v1/admin/massage/bookings`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/check-in`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/no-show`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/start`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/complete`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-member-request`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-by-gym`
+- `POST /api/v1/admin/orders/massage-purchase`
+
+Mọi endpoint nhận business code; không expose PK ra HTTP contract.
+
+## Tests trọng yếu
+
+- VIP còn lượt tạo booking miễn phí; VIP hết lượt và non-VIP đi đường trả phí.
+- Hai request giành lượt miễn phí cuối: đúng một thắng, người thua nhận `409` có
+  giá đặt lại.
+- Chặn riêng trùng phòng và trùng nhân viên bằng hai resource slot.
+- Huỷ hợp lệ hoàn lượt đúng một lần; no-show không hoàn lượt.
+- Callback payment lặp không confirm booking lần hai, không tạo liên kết order
+  thứ hai và không thay đổi lượt miễn phí.

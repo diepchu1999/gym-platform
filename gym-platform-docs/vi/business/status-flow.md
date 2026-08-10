@@ -130,19 +130,65 @@ Ghi chú:
 ## Trạng thái Class Session
 
 ```text
-SCHEDULED -> OPEN_FOR_BOOKING -> FULL
+SCHEDULED -> OPEN_FOR_BOOKING
+OPEN_FOR_BOOKING -> FULL
+FULL -> OPEN_FOR_BOOKING
 OPEN_FOR_BOOKING -> ONGOING -> COMPLETED
+FULL -> ONGOING -> COMPLETED
 SCHEDULED -> CANCELLED
 OPEN_FOR_BOOKING -> CANCELLED
+FULL -> CANCELLED
 ```
+
+`FULL -> OPEN_FOR_BOOKING` xảy ra khi một booking được huỷ và slot được hoàn
+trước khi lớp bắt đầu.
+
+## Trạng thái Class Pass
+
+```text
+payment hợp lệ -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+```
+
+Class pass được tạo `ACTIVE` chỉ sau khi order `CLASS_PASS` đã `PAID`.
+`USED_UP -> ACTIVE` chỉ xảy ra khi một lượt đủ điều kiện được hoàn trong thời
+hạn pass; nếu pass đã hết hạn tại thời điểm hoàn thì chuyển sang `EXPIRED`.
+
+## Trạng thái PT Session Pass
+
+```text
+payment hợp lệ -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+ACTIVE -> CANCELLED
+```
+
+P6.B2 consume một lượt trước khi tạo booking PT `CONFIRMED`. `USED_UP -> ACTIVE`
+chỉ xảy ra khi booking được huỷ đủ điều kiện hoàn lượt và pass còn hiệu lực;
+nếu đã hết hạn thì pass chuyển `EXPIRED`. `NO_SHOW`, `ABORTED` và huỷ không đủ
+điều kiện không hoàn lượt.
 
 ## Trạng thái Private Room
 
+`BOOKED` được giữ trong schema nhưng không dùng: lịch và chống trùng thuộc booking engine. Chỉ `MAINTENANCE` và `CLOSED` chặn booking tương lai.
+
 ```text
-AVAILABLE -> BOOKED -> IN_USE -> CLEANING -> AVAILABLE
-AVAILABLE -> MAINTENANCE -> AVAILABLE
-AVAILABLE -> CLOSED
+AVAILABLE -> IN_USE -> CLEANING -> AVAILABLE
+AVAILABLE/CLEANING -> MAINTENANCE -> AVAILABLE
+AVAILABLE/CLEANING/MAINTENANCE -> CLOSED -> AVAILABLE
 ```
+
+Quota reservation cho booking cần thanh toán có flow riêng:
+
+```text
+HELD -> CONSUMED   (thanh toán hợp lệ; reserved_minutes -> used_minutes)
+HELD -> RELEASED   (payment hold hết hạn hoặc booking chờ tiền bị huỷ)
+```
+
+Hai transition đều guarded; `CONSUMED` và `RELEASED` là terminal để callback và cleanup không thể cùng thắng.
 
 ## Trạng thái Equipment
 

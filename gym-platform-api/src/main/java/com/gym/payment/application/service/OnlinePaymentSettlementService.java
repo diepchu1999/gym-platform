@@ -26,8 +26,8 @@ class OnlinePaymentSettlementService {
     private final WritePaymentPort writePaymentPort;
     private final ReadCustomerOrderPort readCustomerOrderPort;
     private final BranchDirectory branchDirectory;
-    private final PackagePaymentPreparationService paymentPreparation;
-    private final PaidPackageActivationService paidPackageActivation;
+    private final OrderPaymentPreparationService paymentPreparation;
+    private final PaidOrderActivationService paidOrderActivation;
     private final PaymentDetailAssembler assembler;
     private final Clock clock;
 
@@ -36,8 +36,8 @@ class OnlinePaymentSettlementService {
             WritePaymentPort writePaymentPort,
             ReadCustomerOrderPort readCustomerOrderPort,
             BranchDirectory branchDirectory,
-            PackagePaymentPreparationService paymentPreparation,
-            PaidPackageActivationService paidPackageActivation,
+            OrderPaymentPreparationService paymentPreparation,
+            PaidOrderActivationService paidOrderActivation,
             PaymentDetailAssembler assembler,
             Clock clock
     ) {
@@ -46,7 +46,7 @@ class OnlinePaymentSettlementService {
         this.readCustomerOrderPort = readCustomerOrderPort;
         this.branchDirectory = branchDirectory;
         this.paymentPreparation = paymentPreparation;
-        this.paidPackageActivation = paidPackageActivation;
+        this.paidOrderActivation = paidOrderActivation;
         this.assembler = assembler;
         this.clock = clock;
     }
@@ -65,7 +65,7 @@ class OnlinePaymentSettlementService {
             return settleTerminal(source, order, command);
         }
 
-        PreparedPackagePayment prepared;
+        PreparedOrderPayment prepared;
         try {
             prepared = paymentPreparation.prepare(order);
         } catch (DomainException exception) {
@@ -82,7 +82,7 @@ class OnlinePaymentSettlementService {
             return replayAfterGuardedUpdate(command);
         }
         try {
-            ReadPaymentPort.PaymentSource paid = paidPackageActivation.activate(
+            ReadPaymentPort.PaymentSource paid = paidOrderActivation.activate(
                     order,
                     source.payment().id(),
                     prepared,

@@ -122,19 +122,66 @@ Notes:
 ## Class Session Status
 
 ```text
-SCHEDULED -> OPEN_FOR_BOOKING -> FULL
+SCHEDULED -> OPEN_FOR_BOOKING
+OPEN_FOR_BOOKING -> FULL
+FULL -> OPEN_FOR_BOOKING
 OPEN_FOR_BOOKING -> ONGOING -> COMPLETED
+FULL -> ONGOING -> COMPLETED
 SCHEDULED -> CANCELLED
 OPEN_FOR_BOOKING -> CANCELLED
+FULL -> CANCELLED
 ```
+
+`FULL -> OPEN_FOR_BOOKING` occurs when a booking is cancelled and its slot is
+restored before the class starts.
+
+## Class Pass Status
+
+```text
+valid payment -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+```
+
+A class pass is created as `ACTIVE` only after its `CLASS_PASS` order is
+`PAID`. `USED_UP -> ACTIVE` occurs only when an eligible session is restored
+within the pass validity period; restoration after expiry moves it to
+`EXPIRED`.
+
+## PT Session Pass Status
+
+```text
+valid payment -> ACTIVE
+ACTIVE -> USED_UP
+USED_UP -> ACTIVE
+USED_UP -> EXPIRED
+ACTIVE -> CANCELLED
+```
+
+P6.B2 consumes one session before creating the `CONFIRMED` PT booking.
+`USED_UP -> ACTIVE` occurs only when an eligible cancellation restores a
+session while the pass is valid; an expired pass moves to `EXPIRED`. `NO_SHOW`,
+`ABORTED`, and ineligible cancellations do not restore a session.
 
 ## Private Room Status
 
+`BOOKED` is retained in the schema but intentionally unused: scheduling and overlap protection belong to the booking engine. Only `MAINTENANCE` and `CLOSED` block future bookings.
+
 ```text
-AVAILABLE -> BOOKED -> IN_USE -> CLEANING -> AVAILABLE
-AVAILABLE -> MAINTENANCE -> AVAILABLE
-AVAILABLE -> CLOSED
+AVAILABLE -> IN_USE -> CLEANING -> AVAILABLE
+AVAILABLE/CLEANING -> MAINTENANCE -> AVAILABLE
+AVAILABLE/CLEANING/MAINTENANCE -> CLOSED -> AVAILABLE
 ```
+
+Quota reservations for bookings requiring payment have a separate flow:
+
+```text
+HELD -> CONSUMED   (valid payment; reserved_minutes -> used_minutes)
+HELD -> RELEASED   (payment hold expiry or cancellation while awaiting payment)
+```
+
+Both transitions are guarded; `CONSUMED` and `RELEASED` are terminal so payment callback and cleanup cannot both win.
 
 ## Equipment Status
 

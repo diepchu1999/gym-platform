@@ -16,17 +16,17 @@ class CreateBookingCommandTests {
         CreateBookingCommand command = CreateBookingCommand.from(
                 " MEM-001 ",
                 " hcm-q1 ",
-                "pt",
+                "private_room",
                 "2026-08-05T10:00:00+07:00",
                 "2026-08-05T11:30:00+07:00",
-                List.of(new CreateBookingCommand.ResourceInput("trainer", 12L)),
+                List.of(new CreateBookingCommand.ResourceInput("private_room", 12L)),
                 "subject"
         );
 
         assertEquals("MEM-001", command.memberCode());
         assertEquals("hcm-q1", command.branchCode());
-        assertEquals(BookingType.PT, command.bookingType());
-        assertEquals(BookingResourceType.TRAINER, command.resources().getFirst().type());
+        assertEquals(BookingType.PRIVATE_ROOM, command.bookingType());
+        assertEquals(BookingResourceType.PRIVATE_ROOM, command.resources().getFirst().type());
     }
 
     @Test
@@ -45,7 +45,28 @@ class CreateBookingCommandTests {
         );
 
         assertEquals(
-                "GROUP_CLASS must be booked through the group-class module",
+                "GROUP_CLASS must be booked through its owning module",
+                exception.getMessage()
+        );
+    }
+
+    @Test
+    void rejectsPtFromGenericEndpointContract() {
+        DomainException exception = assertThrows(
+                DomainException.class,
+                () -> CreateBookingCommand.from(
+                        "MEM-001",
+                        "HCM-Q1",
+                        "PT",
+                        "2026-08-05T10:00:00+07:00",
+                        "2026-08-05T11:30:00+07:00",
+                        List.of(new CreateBookingCommand.ResourceInput("TRAINER", 12L)),
+                        "subject"
+                )
+        );
+
+        assertEquals(
+                "PT must be booked through its owning module",
                 exception.getMessage()
         );
     }

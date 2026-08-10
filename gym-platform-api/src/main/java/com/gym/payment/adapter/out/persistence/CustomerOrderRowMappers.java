@@ -43,10 +43,11 @@ final class CustomerOrderRowMappers {
     static final RowMapper<ReadCustomerOrderPort.OrderListSource> ORDER_LIST_SOURCE =
             (rs, rowNum) -> new ReadCustomerOrderPort.OrderListSource(
                     Rows.string(rs, "order_code"),
+                    OrderType.valueOf(Rows.string(rs, "order_type")),
                     Rows.longValue(rs, "member_id"),
                     Rows.longValue(rs, "branch_id"),
-                    Rows.longValue(rs, "package_plan_id"),
-                    Rows.longValue(rs, "contract_id"),
+                    Rows.longValue(rs, "item_reference_id"),
+                    Rows.longOrNull(rs, "contract_id"),
                     OrderStatus.valueOf(Rows.string(rs, "status")),
                     Rows.bigDecimal(rs, "total_amount"),
                     Rows.string(rs, "currency"),

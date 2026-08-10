@@ -10,6 +10,16 @@ Các bộ test tay end-to-end cho gym-platform.
 - `gym-payment-installment.postman_collection.json` — P3 Chặng B: counter
   payment, online callback HMAC + replay, kiểm không sinh membership thứ hai, và
   installment từ `DRAFT` đến `DISBURSED`.
+- `gym-group-class.postman_collection.json` — P6.A2: đặt lớp bằng pass/trial,
+  hoàn lượt khi huỷ hợp lệ, roster và ba race bắt buộc.
+- `gym-pt-booking.postman_collection.json` — P6.B2: race giữ cùng slot PT và
+  race consume lượt cuối của PT pass.
+- `gym-private-room.postman_collection.json` — P6.C3: tạo private room, quota
+  VIP, phần vượt quota/non-VIP trả phí, callback replay, hoàn quota khi huỷ/hết
+  hold và hai race phòng/quota.
+- `gym-massage.postman_collection.json` — P6.D3: catalog và lịch massage, quota
+  VIP, non-VIP/VIP hết lượt trả phí, callback replay, huỷ/no-show và ba race bắt
+  buộc cho phòng, nhân viên, lượt miễn phí.
 
 ## Chuẩn bị
 1. Hạ tầng (Postgres + Keycloak + Redis):
@@ -197,3 +207,171 @@ sau entitlement hoặc payment hợp lệ.
 
 Booking mới phải cách thời điểm hiện tại ít nhất 30 phút theo BR-055. App dùng
 `BOOKING_MIN_LEAD_TIME=PT30M` mặc định; Postman đặt lịch xa hơn mốc này.
+
+## Chạy Group Class P6.A
+
+1. Chạy app với callback secret trùng collection:
+
+   ```bash
+   export PAYMENT_PROVIDER_MOCK_SECRET=replace-with-the-same-local-secret
+   ```
+
+   Đồng thời vẫn phải cung cấp `KYC_IDENTITY_PEPPER` như phần thiết lập chung.
+2. Nạp fixture trước **mỗi lần chạy toàn bộ collection**:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/group_class_a2.sql
+   ```
+
+   Fixture tạo branch/phòng/HLV, package plan `CLASS_PASS`, member, sáu session,
+   hai class pass cho race và một trial đang hiệu lực. Fixture cũng xoá order,
+   payment và class pass do lần chạy A3 trước tạo ra.
+3. Import `gym-group-class.postman_collection.json`, đặt `callbackSecret` bằng
+   đúng `PAYMENT_PROVIDER_MOCK_SECRET`, rồi chạy folder `0` → `4` theo thứ tự.
+4. Folder `1` chạy trọn luồng: order `CLASS_PASS` không contract → online
+   payment → callback HMAC → callback lặp trả cùng `classPassCode` → đặt lớp →
+   huỷ hoàn lượt → đặt lớp khác → điểm danh `ATTENDED`.
+5. Folder `2` kiểm cùng member không đặt cùng lớp hai lần và huỷ trước 10 giờ có
+   hoàn lượt.
+6. Folder `3` gửi đồng thời hai member vào session `capacity=1`: đúng một request
+   `200`, request còn lại `409` do atomic `booked_count < capacity`.
+7. Folder `4` gửi đồng thời cùng member trial vào hai session **không trùng giờ**:
+   đúng một request thắng. Tách giờ bảo đảm lỗi đến từ trial entitlement guard,
+   không phải `ex_member_overlap` của booking P5.
+
+Collection phải được chạy trên fixture mới. Chạy lại riêng folder race khi dữ
+liệu cũ còn tồn tại sẽ không còn điều kiện ban đầu và kết quả không có ý nghĩa.
+
+## Chạy PT Booking P6.B
+
+1. Chạy app với `PAYMENT_PROVIDER_MOCK_SECRET` trùng biến `callbackSecret` trong
+   collection và bảo đảm Flyway đã apply đến V040. Nạp fixture trước **mỗi lần
+   chạy toàn bộ collection**:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/pt_booking_b2.sql
+   ```
+
+   Fixture giữ bộ race B2 gồm một branch, một hạng, hai PT, ba member và ba pass.
+   Với B3, fixture chỉ seed branch/staff/member/package plan rồi dọn dữ liệu lần
+   chạy trước; tier, trainer profile, mapping và pass đều được tạo qua API thật.
+2. Import `gym-pt-booking.postman_collection.json`, chạy folder `0` đến `5` theo
+   thứ tự. Folder `1` tạo hạng runtime, trainer, availability và mapping plan;
+   folder `2` bán hai pass qua order/payment, trong đó callback online lặp phải
+   trả cùng `ptSessionPassCode` và không tạo pass thứ hai.
+3. Folder `3` đặt và hoàn thành một buổi, nâng PT sang hạng mới, rồi kiểm BR-060:
+   pass cũ đã có buổi hoàn thành vẫn đặt được chính PT đó; pass cũ chưa có buổi
+   hoàn thành bị `400` với message hướng lễ tân mua pass hạng mới hoặc chọn PT
+   cùng hạng cũ. Booking grandfather sau đó được huỷ trước 10 giờ và phải hoàn
+   đúng một lượt pass.
+4. Folder `4` gửi đồng thời hai member, hai pass vào cùng PT/cùng giờ. Đúng một
+   request `200`; request còn lại `409` với message của `ex_resource_overlap`.
+5. Folder `5` gửi đồng thời cùng member/pass còn đúng một lượt tới hai PT ở hai
+   giờ không trùng nhau. Đúng một request thắng; request kia `409` từ atomic
+   consume pass, không phải member/resource overlap.
+
+Phải nạp lại fixture trước khi chạy lại collection hoặc riêng các folder race.
+Sau một lần chạy, pass, slot, tier mapping và lịch sử hoàn thành đã thay đổi nên
+chạy lại trên dữ liệu cũ không còn chứng minh đúng điều kiện ban đầu.
+
+## Chạy Private Room P6.C
+
+1. Nạp fixture trước mỗi lượt chạy đầy đủ:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/private_room_c3.sql
+   ```
+
+2. Import `gym-private-room.postman_collection.json` và chạy folder `0` đến `7`
+   theo thứ tự. Collection tự lưu token, ba mã phòng, booking/order/payment code
+   và tự ký HMAC callback MOCK. Biến `callbackSecret` phải trùng
+   `PAYMENT_PROVIDER_MOCK_SECRET` của app.
+3. Folder `2` xác nhận booking thuần quota đi thẳng `CONFIRMED` và huỷ sớm hoàn
+   quota. Folder `3` xác nhận booking mixed tạo order `PRIVATE_ROOM`, callback
+   chuyển quota reservation sang used, confirm booking và replay là no-op. Folder
+   `4` xác nhận non-VIP trả toàn bộ phí.
+4. Ở request **MANUAL** trong folder `5`, chạy:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/private_room_expire_hold.sql
+   ```
+
+   Chờ tối đa 35 giây để booking scheduler chuyển booking sang `EXPIRED` và
+   private-room scheduler nhả reservation, rồi chạy hai request tiếp. Booking mới
+   phải dùng lại đủ 60 phút quota vừa được trả.
+5. Folder `6` gửi đồng thời hai member vào cùng phòng/cùng giờ: đúng một request
+   `200`, một request `409` với resource-overlap. Folder `7` gửi hai booking 120
+   phút của cùng member ở hai phòng/khung giờ không trùng: cả hai `200`, nhưng chỉ
+   một quote dùng 60 phút quota; quote còn lại phải tính đủ 120 phút trả phí.
+6. Sau callback/cleanup bất thường, khi số dư hiển thị đáng ngờ, và trước khi sửa
+   dữ liệu thủ công, chạy truy vấn đối soát. Kết quả khỏe mạnh là zero row:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/src/main/resources/sql/privateroom/reconcile_quota_reservations.sql
+   ```
+
+Các fixture chỉ dùng cho smoke test local; production không có API ép hold hết hạn.
+
+## Chạy Massage P6.D
+
+1. Nạp fixture trước mỗi lượt chạy đầy đủ:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/massage_d3.sql
+   ```
+
+2. Import `gym-massage.postman_collection.json`, đặt `callbackSecret` trùng
+   `PAYMENT_PROVIDER_MOCK_SECRET`, rồi chạy folder `0` đến `5` theo thứ tự.
+   Collection tự tính các slot trong tuần kế tiếp theo `Asia/Ho_Chi_Minh`, tạo
+   dịch vụ, ba phòng massage và availability cho hai nhân viên qua API thật.
+   Khi kiểm no-show bằng fixture ở bước tiếp theo, khởi động app với scheduler
+   booking được trì hoãn để scheduler không chạy chen giữa fixture và request:
+
+   ```bash
+   export BOOKING_LIFECYCLE_SCHEDULER_DELAY_MS=600000
+   export BOOKING_LIFECYCLE_SCHEDULER_INITIAL_DELAY_MS=600000
+   ```
+3. Folder `2` kiểm VIP còn lượt đi thẳng `CONFIRMED`, huỷ sớm hoàn lượt. Sau
+   request tạo no-show candidate, tại bước **STOP** chạy fixture dưới đây rồi mới
+   gọi action no-show:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/massage_no_show.sql
+   ```
+
+   Kết quả no-show phải giữ `freeQuotaRestored=false`.
+4. Folder `3` kiểm VIP đã hết lượt tạo booking `PENDING_PAYMENT`, order
+   `MASSAGE` lấy đúng snapshot 300000 VND, callback PAID confirm booking và
+   callback lặp là no-op. Tại bước **STOP** trước callback, chạy truy vấn snapshot
+   và ghi lại ba giá trị:
+
+   ```bash
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/massage_replay_snapshot.sql
+   ```
+
+   Chạy lại đúng truy vấn sau callback lặp. `booking_count`,
+   `payment_order_links` và `free_used_count` phải không đổi; booking vẫn chỉ có
+   một dòng, một order link, và callback không tiêu lượt miễn phí.
+5. Folder `4` kiểm member không phải VIP trả toàn bộ giá bằng counter payment và
+   không tiêu quota.
+6. Folder `5` chạy ba race độc lập:
+   - Cùng phòng/cùng giờ nhưng khác nhân viên: đúng một `200`, một `409` với
+     `Massage room is already reserved for this period`.
+   - Cùng nhân viên/cùng giờ nhưng khác phòng: đúng một `200`, một `409` với
+     `Massage staff is already reserved for this period`.
+   - Cùng member giành lượt miễn phí cuối ở hai giờ và tài nguyên khác nhau: đúng
+     một booking free thành công; request thua nhận `409` chứa `0 free sessions`
+     và `300000 VND`, không sinh booking trả phí ngầm.
+
+Phải nạp lại fixture trước khi chạy lại collection hoặc folder race. Các fixture
+chỉ dùng cho smoke test local và không tạo endpoint test-only trong application.

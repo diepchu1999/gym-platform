@@ -1,5 +1,6 @@
 package com.gym.booking.adapter.out.persistence;
 
+import com.gym.booking.api.BookingRef;
 import com.gym.booking.application.port.out.ReadBookingPort;
 import com.gym.booking.domain.Booking;
 import com.gym.booking.domain.BookingResourceType;
@@ -40,6 +41,31 @@ class BookingReadAdapter implements ReadBookingPort {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public Optional<Booking> findById(long bookingId) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BookingSqlPaths.FIND_BY_ID),
+                    new MapSqlParameterSource("bookingId", bookingId),
+                    BookingRowMappers.BOOKING
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public List<BookingRef> findRefsByIds(Collection<Long> bookingIds) {
+        if (bookingIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(BookingSqlPaths.FIND_REFS_BY_IDS),
+                new MapSqlParameterSource("bookingIds", bookingIds),
+                BookingRowMappers.BOOKING_REF
+        );
     }
 
     @Override

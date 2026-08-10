@@ -19,6 +19,7 @@ import com.gym.staff.domain.StaffAssignment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -58,6 +59,26 @@ class StaffQueryService implements SearchStaffUseCase, GetStaffUseCase, StaffDir
     @Transactional(readOnly = true)
     public Optional<StaffRef> findRefById(long id) {
         return readStaffPort.findRefById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StaffRef> findRefsByIds(Collection<Long> ids) {
+        return readStaffPort.findRefsByIds(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<StaffRef> findActiveAssignedByEmployeeCode(
+            String employeeCode,
+            long branchId,
+            long roleId
+    ) {
+        return readStaffPort.findActiveAssignedByEmployeeCode(
+                Validations.requireText(employeeCode, "employeeCode"),
+                branchId,
+                roleId
+        );
     }
 
     @Override

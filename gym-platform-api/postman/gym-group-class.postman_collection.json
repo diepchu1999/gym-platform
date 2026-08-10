@@ -1,0 +1,489 @@
+{
+  "info": {
+    "_postman_id": "b16c7993-42a4-4cb8-b005-000000000006",
+    "name": "Gym Platform - P6.A2 Group Class",
+    "description": "P6.A group-class sale and activation, booking, cancellation restoration, attendance, callback replay, and race scenarios. Load postman/fixtures/group_class_a2.sql before each full run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "callbackSecret", "value": "replace-with-the-same-local-secret" },
+    { "key": "token", "value": "" },
+    { "key": "classPassOrderCode", "value": "" },
+    { "key": "classPassPaymentCode", "value": "" },
+    { "key": "classPassCode", "value": "" },
+    { "key": "classPassCallbackTransactionId", "value": "P6-A3-MOCK-TXN-001" },
+    { "key": "soldPassCancellationBookingCode", "value": "" },
+    { "key": "soldPassAttendanceBookingCode", "value": "" },
+    { "key": "duplicateBookingCode", "value": "" },
+    { "key": "finalSlotBookingCode", "value": "" },
+    { "key": "trialBookingCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get token (superadmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.access_token);",
+                  "pm.test('access token returned', () => pm.expect(json.access_token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Sell class pass -> callback replay -> book/cancel/attend",
+      "item": [
+        {
+          "name": "Create contract-free CLASS_PASS order",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('class-pass order created without contract', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.orderType).to.eql('CLASS_PASS');",
+              "  pm.expect(data.contractCode).to.eql(null);",
+              "  pm.expect(data.status).to.eql('PENDING_PAYMENT');",
+              "  pm.expect(data.items).to.have.length(1);",
+              "  pm.expect(data.items[0].itemType).to.eql('SESSION');",
+              "  pm.expect(data.items[0].quantity).to.eql(1);",
+              "});",
+              "pm.collectionVariables.set('classPassOrderCode', data.orderCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-a3-class-pass-order-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-GROUP-A3-SALE\",\n  \"branchCode\": \"BR-GROUP-A2\",\n  \"packagePlanCode\": \"PP-GROUP-A3-10\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/class-pass-purchase"
+          }
+        },
+        {
+          "name": "Initiate MOCK online payment",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('online payment is pending without contract/pass', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.paymentStatus).to.eql('PENDING_PAYMENT');",
+              "  pm.expect(data.contractCode).to.eql(null);",
+              "  pm.expect(data.classPassCode).to.eql(null);",
+              "});",
+              "pm.collectionVariables.set('classPassPaymentCode', data.paymentCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-a3-class-pass-payment-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"provider\": \"MOCK\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{classPassOrderCode}}/payments/online"
+          }
+        },
+        {
+          "name": "Signed PAID callback activates one class pass",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const timestamp = Math.floor(Date.now() / 1000).toString();",
+                "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+                "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+                "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+                "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('callback creates class pass', () => {",
+                "  pm.response.to.have.status(200);",
+                "  pm.expect(data.paymentStatus).to.eql('PAID');",
+                "  pm.expect(data.contractCode).to.eql(null);",
+                "  pm.expect(data.classPassCode).to.match(/^GCP-/);",
+                "});",
+                "pm.collectionVariables.set('classPassCode', data.classPassCode);"
+              ] }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"providerTransactionId\":\"{{classPassCallbackTransactionId}}\",\"paymentCode\":\"{{classPassPaymentCode}}\",\"status\":\"PAID\",\"amount\":300000,\"currency\":\"VND\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Replay callback returns the same class pass",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const timestamp = Math.floor(Date.now() / 1000).toString();",
+                "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+                "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+                "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+                "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('callback replay is DB-authoritative and idempotent', () => {",
+                "  pm.response.to.have.status(200);",
+                "  pm.expect(data.paymentCode).to.eql(pm.collectionVariables.get('classPassPaymentCode'));",
+                "  pm.expect(data.classPassCode).to.eql(pm.collectionVariables.get('classPassCode'));",
+                "});"
+              ] }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"providerTransactionId\":\"{{classPassCallbackTransactionId}}\",\"paymentCode\":\"{{classPassPaymentCode}}\",\"status\":\"PAID\",\"amount\":300000,\"currency\":\"VND\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Book using the sold class pass",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('sold pass can book a class', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.classPassCode).to.eql(pm.collectionVariables.get('classPassCode'));",
+              "  pm.expect(data.attendanceStatus).to.eql('BOOKED');",
+              "});",
+              "pm.collectionVariables.set('soldPassCancellationBookingCode', data.bookingCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-GROUP-A3-SALE\",\n  \"classPassCode\": \"{{classPassCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/sessions/GCS-A3-SALE-CANCEL/bookings"
+          }
+        },
+        {
+          "name": "Valid cancellation restores the sold pass session",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('sold pass session restored', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.status).to.eql('CANCELLED');",
+              "  pm.expect(data.entitlementRestored).to.eql(true);",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Member cancelled more than 10 hours before class\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/bookings/{{soldPassCancellationBookingCode}}/cancel-member-request"
+          }
+        },
+        {
+          "name": "Book attendance session using restored pass",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('restored pass can book another class', () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('soldPassAttendanceBookingCode', data.bookingCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-GROUP-A3-SALE\",\n  \"classPassCode\": \"{{classPassCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/sessions/GCS-A3-ATTENDANCE/bookings"
+          }
+        },
+        {
+          "name": "Check in derives ATTENDED from booking status",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('attendance comes from booking CHECKED_IN', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.attendanceStatus).to.eql('ATTENDED');",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"action\": \"CHECK_IN\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/bookings/{{soldPassAttendanceBookingCode}}/attendance"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Duplicate member + valid cancellation",
+      "item": [
+        {
+          "name": "Book class using class pass",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('class booking created', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.entitlementType).to.eql('CLASS_PASS');",
+                  "  pm.expect(data.attendanceStatus).to.eql('BOOKED');",
+                  "  pm.collectionVariables.set('duplicateBookingCode', data.bookingCode);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-GROUP-A2-A\",\n  \"classPassCode\": \"GCP-A2-A\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/sessions/GCS-A2-DUPLICATE/bookings"
+          }
+        },
+        {
+          "name": "Same member cannot book the same class twice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('duplicate booking rejected', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-GROUP-A2-A\",\n  \"classPassCode\": \"GCP-A2-A\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/sessions/GCS-A2-DUPLICATE/bookings"
+          }
+        },
+        {
+          "name": "Roster is derived from booking status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('roster has exactly one booking', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const items = pm.response.json().data.items;",
+                  "  pm.expect(items).to.have.length(1);",
+                  "  pm.expect(items[0].attendanceStatus).to.eql('BOOKED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/sessions/GCS-A2-DUPLICATE/bookings"
+          }
+        },
+        {
+          "name": "Valid cancellation restores the pass session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('booking cancelled and entitlement restored', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const data = pm.response.json().data;",
+                  "  pm.expect(data.status).to.eql('CANCELLED');",
+                  "  pm.expect(data.entitlementRestored).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Member changed schedule more than 10 hours before class\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/group-classes/bookings/{{duplicateBookingCode}}/cancel-member-request"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Two members race for the final slot",
+      "item": [
+        {
+          "name": "Race capacity=1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/group-classes/sessions/GCS-A2-FINAL/bookings');",
+                  "const token = pm.collectionVariables.get('token');",
+                  "const create = (memberCode, classPassCode) => new Promise((resolve, reject) => {",
+                  "  pm.sendRequest({",
+                  "    url, method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ memberCode, classPassCode }) }",
+                  "  }, (error, response) => error ? reject(error) : resolve(response));",
+                  "});",
+                  "Promise.all([",
+                  "  create('MEM-GROUP-A2-A', 'GCP-A2-A'),",
+                  "  create('MEM-GROUP-A2-B', 'GCP-A2-B')",
+                  "]).then(responses => {",
+                  "  pm.test('exactly one member wins the final slot', () => {",
+                  "    const codes = responses.map(response => response.code).sort();",
+                  "    pm.expect(codes).to.eql([200, 409]);",
+                  "    const success = responses.find(response => response.code === 200).json();",
+                  "    const conflict = responses.find(response => response.code === 409).json();",
+                  "    pm.collectionVariables.set('finalSlotBookingCode', success.data.bookingCode);",
+                  "    pm.expect(conflict.message).to.eql('Class session is full or no longer open for booking');",
+                  "  });",
+                  "}).catch(error => pm.test('capacity race completed', () => { throw error; }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Host request dispatches two concurrent class-booking requests for a capacity=1 session."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Concurrent trial entitlement race",
+      "item": [
+        {
+          "name": "Same trial member races two different sessions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.collectionVariables.get('token');",
+                  "const create = sessionCode => new Promise((resolve, reject) => {",
+                  "  const url = pm.variables.replaceIn(`{{baseUrl}}/api/v1/admin/group-classes/sessions/${sessionCode}/bookings`);",
+                  "  pm.sendRequest({",
+                  "    url, method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ memberCode: 'MEM-GROUP-A2-TRIAL' }) }",
+                  "  }, (error, response) => error ? reject(error) : resolve(response));",
+                  "});",
+                  "Promise.all([create('GCS-A2-TRIAL-A'), create('GCS-A2-TRIAL-B')]).then(responses => {",
+                  "  pm.test('exactly one request consumes the trial entitlement', () => {",
+                  "    const codes = responses.map(response => response.code).sort();",
+                  "    pm.expect(codes).to.eql([200, 409]);",
+                  "    const success = responses.find(response => response.code === 200).json();",
+                  "    const conflict = responses.find(response => response.code === 409).json();",
+                  "    pm.collectionVariables.set('trialBookingCode', success.data.bookingCode);",
+                  "    pm.expect(conflict.message).to.eql('Trial group-class entitlement has already been consumed');",
+                  "  });",
+                  "}).catch(error => pm.test('trial race completed', () => { throw error; }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "The two sessions do not overlap, so the losing 409 proves the trial entitlement guard rather than ex_member_overlap."
+          }
+        }
+      ]
+    }
+  ]
+}

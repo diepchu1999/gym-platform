@@ -29,8 +29,8 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
     private final ReadPaymentPort readPaymentPort;
     private final WritePaymentPort writePaymentPort;
     private final BranchDirectory branchDirectory;
-    private final PackagePaymentPreparationService paymentPreparation;
-    private final PaidPackageActivationService paidPackageActivation;
+    private final OrderPaymentPreparationService paymentPreparation;
+    private final PaidOrderActivationService paidOrderActivation;
     private final BranchAuthorizationService authorizationService;
     private final PaymentDetailAssembler assembler;
     private final Clock clock;
@@ -40,8 +40,8 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
             ReadPaymentPort readPaymentPort,
             WritePaymentPort writePaymentPort,
             BranchDirectory branchDirectory,
-            PackagePaymentPreparationService paymentPreparation,
-            PaidPackageActivationService paidPackageActivation,
+            OrderPaymentPreparationService paymentPreparation,
+            PaidOrderActivationService paidOrderActivation,
             BranchAuthorizationService authorizationService,
             PaymentDetailAssembler assembler,
             Clock clock
@@ -51,7 +51,7 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
         this.writePaymentPort = writePaymentPort;
         this.branchDirectory = branchDirectory;
         this.paymentPreparation = paymentPreparation;
-        this.paidPackageActivation = paidPackageActivation;
+        this.paidOrderActivation = paidOrderActivation;
         this.authorizationService = authorizationService;
         this.assembler = assembler;
         this.clock = clock;
@@ -74,7 +74,7 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
             return replay(replay.get(), command, order, branch);
         }
 
-        PreparedPackagePayment prepared = paymentPreparation.prepare(order);
+        PreparedOrderPayment prepared = paymentPreparation.prepare(order);
         OffsetDateTime activatedAt = OffsetDateTime.now(clock);
 
         Optional<WritePaymentPort.InsertedPayment> inserted = writePaymentPort.insertPending(
@@ -96,7 +96,7 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
                     "Payment could not move from PENDING_PAYMENT to PAID"
             );
         }
-        ReadPaymentPort.PaymentSource paid = paidPackageActivation.activate(
+        ReadPaymentPort.PaymentSource paid = paidOrderActivation.activate(
                 order,
                 payment.id(),
                 prepared,

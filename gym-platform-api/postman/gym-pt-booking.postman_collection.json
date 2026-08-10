@@ -1,0 +1,692 @@
+{
+  "info": {
+    "_postman_id": "b16c7993-42a4-4cb8-b006-000000000003",
+    "name": "Gym Platform - P6.B3 PT Booking",
+    "description": "P6.B PT tier configuration, paid pass activation, booking lifecycle, BR-060 grandfathering, callback replay, and race scenarios. Load postman/fixtures/pt_booking_b2.sql before each full run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "callbackSecret", "value": "replace-with-the-same-local-secret" },
+    { "key": "token", "value": "" },
+    { "key": "oldTierCode", "value": "" },
+    { "key": "newTierCode", "value": "" },
+    { "key": "trainerCode", "value": "" },
+    { "key": "completedOrderCode", "value": "" },
+    { "key": "completedPaymentCode", "value": "" },
+    { "key": "completedPassCode", "value": "" },
+    { "key": "noHistoryOrderCode", "value": "" },
+    { "key": "noHistoryPassCode", "value": "" },
+    { "key": "callbackTransactionId", "value": "P6-B3-MOCK-TXN-001" },
+    { "key": "completedBookingCode", "value": "" },
+    { "key": "grandfatherBookingCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get token (superadmin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.access_token);",
+                  "pm.test('access token returned', () => pm.expect(json.access_token).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Configure tier, trainer, availability, and plan mapping",
+      "item": [
+        {
+          "name": "Create standard trainer tier",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('runtime trainer tier created', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.code).to.match(/^PTT-/);",
+              "  pm.expect(data.name).to.eql('PT B3 Standard');",
+              "  pm.expect(data.status).to.eql('ACTIVE');",
+              "});",
+              "pm.collectionVariables.set('oldTierCode', data.code);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"PT B3 Standard\",\n  \"description\": \"Local P6.B3 standard tier\",\n  \"sortOrder\": 10\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/tiers"
+          }
+        },
+        {
+          "name": "Create trainer in standard tier",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('trainer uses configured tier', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.code).to.match(/^PTR-/);",
+              "  pm.expect(data.trainerTierCode).to.eql(pm.collectionVariables.get('oldTierCode'));",
+              "  pm.expect(data.pricePerSession).to.eql(0);",
+              "});",
+              "pm.collectionVariables.set('trainerCode', data.code);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeCode\": \"STF-PT-B3-MAIN\",\n  \"branchCode\": \"BR-PT-B3\",\n  \"trainerTierCode\": \"{{oldTierCode}}\",\n  \"specialties\": \"Strength and conditioning\",\n  \"pricePerSession\": 0,\n  \"currency\": \"VND\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/trainers"
+          }
+        },
+        {
+          "name": "Set trainer availability in Asia/Ho_Chi_Minh",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('availability covers every local day', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.businessTimeZone).to.eql('Asia/Ho_Chi_Minh');",
+              "  pm.expect(data.availability).to.have.length(7);",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"availability\": [\n    {\"dayOfWeek\": 0, \"startTime\": \"06:00\", \"endTime\": \"22:00\"},\n    {\"dayOfWeek\": 1, \"startTime\": \"06:00\", \"endTime\": \"22:00\"},\n    {\"dayOfWeek\": 2, \"startTime\": \"06:00\", \"endTime\": \"22:00\"},\n    {\"dayOfWeek\": 3, \"startTime\": \"06:00\", \"endTime\": \"22:00\"},\n    {\"dayOfWeek\": 4, \"startTime\": \"06:00\", \"endTime\": \"22:00\"},\n    {\"dayOfWeek\": 5, \"startTime\": \"06:00\", \"endTime\": \"22:00\"},\n    {\"dayOfWeek\": 6, \"startTime\": \"06:00\", \"endTime\": \"22:00\"}\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/trainers/{{trainerCode}}/availability"
+          }
+        },
+        {
+          "name": "Map PT package plan to standard tier",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('plan mapping owned by PT module', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.packagePlanCode).to.eql('PP-PT-B3-4');",
+              "  pm.expect(data.trainerTierCode).to.eql(pm.collectionVariables.get('oldTierCode'));",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainerTierCode\": \"{{oldTierCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/package-plans/PP-PT-B3-4/tier"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Sell paid PT passes and replay callback",
+      "item": [
+        {
+          "name": "Create contract-free PT_SESSION order",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('PT order uses one SESSION item and no contract', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.orderType).to.eql('PT_SESSION');",
+              "  pm.expect(data.contractCode).to.eql(null);",
+              "  pm.expect(data.status).to.eql('PENDING_PAYMENT');",
+              "  pm.expect(data.totalAmount).to.eql(3000000);",
+              "  pm.expect(data.items).to.have.length(1);",
+              "  pm.expect(data.items[0].itemType).to.eql('SESSION');",
+              "  pm.expect(data.items[0].quantity).to.eql(1);",
+              "});",
+              "pm.collectionVariables.set('completedOrderCode', data.orderCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-b3-pt-order-completed-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-PT-B3-COMPLETED\",\n  \"branchCode\": \"BR-PT-B3\",\n  \"packagePlanCode\": \"PP-PT-B3-4\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pt-session-purchase"
+          }
+        },
+        {
+          "name": "Initiate MOCK online payment",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('online payment waits for provider callback', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.paymentStatus).to.eql('PENDING_PAYMENT');",
+              "  pm.expect(data.ptSessionPassCode).to.eql(null);",
+              "});",
+              "pm.collectionVariables.set('completedPaymentCode', data.paymentCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-b3-pt-payment-completed-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"provider\": \"MOCK\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{completedOrderCode}}/payments/online"
+          }
+        },
+        {
+          "name": "Signed PAID callback activates tier-snapshot pass",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const timestamp = Math.floor(Date.now() / 1000).toString();",
+                "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+                "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+                "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+                "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('paid callback provisions PT pass', () => {",
+                "  pm.response.to.have.status(200);",
+                "  pm.expect(data.paymentStatus).to.eql('PAID');",
+                "  pm.expect(data.contractCode).to.eql(null);",
+                "  pm.expect(data.ptSessionPassCode).to.match(/^PTP-/);",
+                "});",
+                "pm.collectionVariables.set('completedPassCode', data.ptSessionPassCode);"
+              ] }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"providerTransactionId\":\"{{callbackTransactionId}}\",\"paymentCode\":\"{{completedPaymentCode}}\",\"status\":\"PAID\",\"amount\":3000000,\"currency\":\"VND\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Replay callback returns the same PT pass",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const timestamp = Math.floor(Date.now() / 1000).toString();",
+                "const rawBody = pm.variables.replaceIn(pm.request.body.raw);",
+                "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);",
+                "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });",
+                "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('DB-authoritative replay creates no second pass', () => {",
+                "  pm.response.to.have.status(200);",
+                "  pm.expect(data.paymentCode).to.eql(pm.collectionVariables.get('completedPaymentCode'));",
+                "  pm.expect(data.ptSessionPassCode).to.eql(pm.collectionVariables.get('completedPassCode'));",
+                "});"
+              ] }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"providerTransactionId\":\"{{callbackTransactionId}}\",\"paymentCode\":\"{{completedPaymentCode}}\",\"status\":\"PAID\",\"amount\":3000000,\"currency\":\"VND\"}"
+            },
+            "url": "{{baseUrl}}/api/v1/payments/callback/MOCK"
+          }
+        },
+        {
+          "name": "Create second PT_SESSION order without history",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('second PT order is pending payment', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.orderType).to.eql('PT_SESSION');",
+              "  pm.expect(data.status).to.eql('PENDING_PAYMENT');",
+              "});",
+              "pm.collectionVariables.set('noHistoryOrderCode', data.orderCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-b3-pt-order-no-history-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-PT-B3-NO-HISTORY\",\n  \"branchCode\": \"BR-PT-B3\",\n  \"packagePlanCode\": \"PP-PT-B3-4\",\n  \"quantity\": 1\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/pt-session-purchase"
+          }
+        },
+        {
+          "name": "Counter payment activates second old-tier pass",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('counter payment activates PT pass', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.paymentStatus).to.eql('PAID');",
+              "  pm.expect(data.ptSessionPassCode).to.match(/^PTP-/);",
+              "});",
+              "pm.collectionVariables.set('noHistoryPassCode', data.ptSessionPassCode);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p6-b3-pt-counter-no-history-001" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentMethod\": \"COUNTER_CASH\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{noHistoryOrderCode}}/payments/counter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Complete, promote trainer, and enforce BR-060",
+      "item": [
+        {
+          "name": "Book first session in the original tier",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const date = new Date(Date.now() + 2 * 86400000);",
+                "const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);",
+                "pm.variables.set('completedSessionStart', `${day}T15:00:00+07:00`);"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('sold old-tier pass creates confirmed PT booking', () => {",
+                "  pm.response.to.have.status(200);",
+                "  pm.expect(data.status).to.eql('CONFIRMED');",
+                "  pm.expect(data.ptSessionPassCode).to.eql(pm.collectionVariables.get('completedPassCode'));",
+                "  pm.expect(data.trainerTierCode).to.eql(pm.collectionVariables.get('oldTierCode'));",
+                "});",
+                "pm.collectionVariables.set('completedBookingCode', data.bookingCode);"
+              ] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-PT-B3-COMPLETED\",\n  \"branchCode\": \"BR-PT-B3\",\n  \"trainerCode\": \"{{trainerCode}}\",\n  \"ptSessionPassCode\": \"{{completedPassCode}}\",\n  \"startTime\": \"{{completedSessionStart}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/bookings"
+          }
+        },
+        {
+          "name": "Check in completed-session booking",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('booking checked in', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().data.status).to.eql('CHECKED_IN');",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/pt/bookings/{{completedBookingCode}}/check-in"
+          }
+        },
+        {
+          "name": "Start completed-session booking",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('booking started', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().data.status).to.eql('IN_PROGRESS');",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/pt/bookings/{{completedBookingCode}}/start"
+          }
+        },
+        {
+          "name": "Complete session and create BR-060 history",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('completion marker is persisted', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.status).to.eql('COMPLETED');",
+              "  pm.expect(data.completedByTrainerAt).to.be.a('string');",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/pt/bookings/{{completedBookingCode}}/complete"
+          }
+        },
+        {
+          "name": "Create promoted trainer tier",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('premium tier created', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.name).to.eql('PT B3 Premium');",
+              "});",
+              "pm.collectionVariables.set('newTierCode', data.code);"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"PT B3 Premium\",\n  \"description\": \"Local P6.B3 promoted tier\",\n  \"sortOrder\": 20\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/tiers"
+          }
+        },
+        {
+          "name": "Promote trainer without rewriting sold passes",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('trainer moved to new tier', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.trainerTierCode).to.eql(pm.collectionVariables.get('newTierCode'));",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainerTierCode\": \"{{newTierCode}}\",\n  \"specialties\": \"Strength and conditioning\",\n  \"pricePerSession\": 0,\n  \"currency\": \"VND\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/trainers/{{trainerCode}}"
+          }
+        },
+        {
+          "name": "Completed old-tier pass grandfathers promoted trainer",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const date = new Date(Date.now() + 4 * 86400000);",
+                "const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);",
+                "pm.variables.set('grandfatherStart', `${day}T10:00:00+07:00`);"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('BR-060 completed history allows booking after promotion', () => {",
+                "  pm.response.to.have.status(200);",
+                "  pm.expect(data.status).to.eql('CONFIRMED');",
+                "  pm.expect(data.ptSessionPassCode).to.eql(pm.collectionVariables.get('completedPassCode'));",
+                "  pm.expect(data.trainerTierCode).to.eql(pm.collectionVariables.get('newTierCode'));",
+                "});",
+                "pm.collectionVariables.set('grandfatherBookingCode', data.bookingCode);"
+              ] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-PT-B3-COMPLETED\",\n  \"branchCode\": \"BR-PT-B3\",\n  \"trainerCode\": \"{{trainerCode}}\",\n  \"ptSessionPassCode\": \"{{completedPassCode}}\",\n  \"startTime\": \"{{grandfatherStart}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/bookings"
+          }
+        },
+        {
+          "name": "Valid cancellation restores grandfathered pass session",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "const data = pm.response.json().data;",
+              "pm.test('cancellation before cutoff restores one pass session', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(data.status).to.eql('CANCELLED');",
+              "  pm.expect(data.entitlementRestored).to.eql(true);",
+              "});"
+            ] }
+          }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Member cancelled more than 10 hours before the PT session\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/bookings/{{grandfatherBookingCode}}/cancel-member-request"
+          }
+        },
+        {
+          "name": "Old-tier pass without completed history is rejected",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": { "type": "text/javascript", "exec": [
+                "const date = new Date(Date.now() + 5 * 86400000);",
+                "const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);",
+                "pm.variables.set('noHistoryStart', `${day}T10:00:00+07:00`);"
+              ] }
+            },
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": [
+                "const json = pm.response.json();",
+                "pm.test('BR-060 denies old-tier pass without completed session', () => {",
+                "  pm.response.to.have.status(400);",
+                "  pm.expect(json.message).to.include(`PT ${pm.collectionVariables.get('trainerCode')} đã chuyển sang hạng PT B3 Premium`);",
+                "  pm.expect(json.message).to.include(`Pass ${pm.collectionVariables.get('noHistoryPassCode')} thuộc hạng PT B3 Standard`);",
+                "  pm.expect(json.message).to.include('cần mua pass hạng PT B3 Premium hoặc chọn PT khác');",
+                "});"
+              ] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"MEM-PT-B3-NO-HISTORY\",\n  \"branchCode\": \"BR-PT-B3\",\n  \"trainerCode\": \"{{trainerCode}}\",\n  \"ptSessionPassCode\": \"{{noHistoryPassCode}}\",\n  \"startTime\": \"{{noHistoryStart}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/pt/bookings"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Two members race for one trainer slot",
+      "item": [
+        {
+          "name": "Exactly one request wins ex_resource_overlap",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const date = new Date(Date.now() + 2 * 86400000);",
+                  "const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);",
+                  "pm.variables.set('trainerRaceStart', `${day}T10:00:00+07:00`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/pt/bookings');",
+                  "const token = pm.collectionVariables.get('token');",
+                  "const startTime = pm.variables.get('trainerRaceStart');",
+                  "const create = (memberCode, ptSessionPassCode) => new Promise((resolve, reject) => {",
+                  "  pm.sendRequest({",
+                  "    url, method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ memberCode, branchCode: 'BR-PT-B2', trainerCode: 'PTR-B2-A', ptSessionPassCode, startTime }) }",
+                  "  }, (error, response) => error ? reject(error) : resolve(response));",
+                  "});",
+                  "Promise.all([create('MEM-PT-B2-A', 'PTP-B2-A'), create('MEM-PT-B2-B', 'PTP-B2-B')]).then(responses => {",
+                  "  pm.test('exactly one member reserves the trainer', () => {",
+                  "    const codes = responses.map(response => response.code).sort();",
+                  "    pm.expect(codes).to.eql([200, 409]);",
+                  "    const conflict = responses.find(response => response.code === 409).json();",
+                  "    pm.expect(conflict.message).to.eql('Booking resource is already reserved for this period');",
+                  "  });",
+                  "}).catch(error => pm.test('trainer race completed', () => { throw error; }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Different members and passes isolate the losing 409 to ex_resource_overlap."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Two requests race on the final pass session",
+      "item": [
+        {
+          "name": "Exactly one request consumes the last session",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const date = new Date(Date.now() + 3 * 86400000);",
+                  "const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);",
+                  "pm.variables.set('passRaceDay', day);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/pt/bookings');",
+                  "const token = pm.collectionVariables.get('token');",
+                  "const day = pm.variables.get('passRaceDay');",
+                  "const create = (trainerCode, startTime) => new Promise((resolve, reject) => {",
+                  "  pm.sendRequest({",
+                  "    url, method: 'POST',",
+                  "    header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ memberCode: 'MEM-PT-B2-LAST', branchCode: 'BR-PT-B2', trainerCode, ptSessionPassCode: 'PTP-B2-LAST', startTime }) }",
+                  "  }, (error, response) => error ? reject(error) : resolve(response));",
+                  "});",
+                  "Promise.all([create('PTR-B2-A', `${day}T10:00:00+07:00`), create('PTR-B2-B', `${day}T13:00:00+07:00`)]).then(responses => {",
+                  "  pm.test('exactly one request consumes the final pass session', () => {",
+                  "    const codes = responses.map(response => response.code).sort();",
+                  "    pm.expect(codes).to.eql([200, 409]);",
+                  "    const conflict = responses.find(response => response.code === 409).json();",
+                  "    pm.expect(conflict.message).to.eql('PT session pass was concurrently consumed or is no longer eligible');",
+                  "  });",
+                  "}).catch(error => pm.test('pass race completed', () => { throw error; }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "description": "Different trainers and non-overlapping periods isolate the losing 409 to the atomic pass UPDATE."
+          }
+        }
+      ]
+    }
+  ]
+}

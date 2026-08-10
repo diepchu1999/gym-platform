@@ -97,6 +97,8 @@ BR-034: Khách thanh toán online hoặc tại quầy theo giá 1 buổi PT.
 
 BR-035: Đánh giá PT phải ẩn danh với PT nhưng quản lý thấy được để xử lý nội bộ.
 
+BR-060: Khi một PT được nâng lên hạng mới, pass PT thuộc hạng cũ vẫn được tiếp tục dùng để đặt chính PT đó nếu chính pass này đã có ít nhất một buổi tập hoàn thành với PT đó. Các booking đã tạo không bị ảnh hưởng. Nếu chưa có buổi nào hoàn thành, khách phải dùng pass thuộc hạng mới hoặc chọn PT khác thuộc hạng của pass. Quyền tiếp tục này kết thúc khi pass hết lượt hoặc hết hiệu lực.
+
 ## Private Room
 
 BR-036: Private room là tài nguyên giới hạn và phải đặt theo giờ.
@@ -105,6 +107,10 @@ BR-037: Mỗi private room có chi nhánh, trạng thái phòng, tình trạng s
 
 BR-038: Private room không thể đặt khi đang bảo trì, đóng, dọn dẹp, hoặc đã được đặt.
 
+BR-061: Thành viên VIP không đủ quota private room trong tháng vẫn được đặt phòng. Hệ thống sử dụng toàn bộ số phút quota còn lại của tháng booking và chỉ tính phí phần thời gian vượt quota theo giá theo giờ của phòng. Nếu phần phí này không được thanh toán trong thời gian giữ chỗ, booking hết hạn và toàn bộ số phút quota đã giữ được trả lại cho thành viên.
+
+BR-062: Thành viên không phải VIP được đặt private room bằng cách thanh toán toàn bộ thời gian sử dụng theo giá theo giờ của phòng; không được cấp và không tiêu thụ quota private room.
+
 ## Massage
 
 BR-039: Dịch vụ massage dành cho thành viên VIP với 3 buổi miễn phí mỗi tuần.
@@ -112,6 +118,8 @@ BR-039: Dịch vụ massage dành cho thành viên VIP với 3 buổi miễn ph�
 BR-040: Thời lượng massage theo quy trình vận hành và có thể cấu hình nội bộ theo loại dịch vụ.
 
 BR-041: Booking massage phải tránh trùng lịch nhân viên và phòng.
+
+BR-063: Thành viên không phải VIP được đặt dịch vụ massage bằng cách thanh toán toàn bộ giá dịch vụ; không được cấp và không tiêu thụ lượt massage miễn phí. Quyền lợi massage miễn phí hằng tuần tại BR-039 chỉ áp dụng cho thành viên VIP và không giới hạn quyền tiếp cận dịch vụ massage của thành viên thường.
 
 ## Hợp đồng & Thanh toán
 

@@ -1,0 +1,274 @@
+{
+  "info": {
+    "name": "Gym Platform - P6.D Massage",
+    "description": "P6.D3 free/paid massage, cancellation/no-show, payment replay, and race smoke tests. Run postman/fixtures/massage_d3.sql first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token and calculate next-week slots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(json.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', json.access_token);",
+                  "const hcm = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));",
+                  "const days = ((8 - hcm.getDay()) % 7) || 7;",
+                  "hcm.setDate(hcm.getDate() + days);",
+                  "const at = (dayOffset, hour) => { const d = new Date(hcm); d.setDate(d.getDate() + dayOffset); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(hour)}:00:00+07:00`; };",
+                  "[['freeStart',0,9],['paidStart',0,11],['nonVipStart',0,13],['cancelStart',1,9],['roomRaceStart',1,11],['noShowStart',2,9],['staffRaceStart',2,11],['quotaRaceAStart',3,9],['quotaRaceBStart',3,11]].forEach(v => pm.collectionVariables.set(v[0], at(v[1], v[2])));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Catalog, rooms, and staff schedules",
+      "item": [
+        {
+          "name": "Create massage service",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data;",
+            "pm.test('service price is server managed', () => { pm.response.to.have.status(200); pm.expect(data.price).to.eql(300000); pm.expect(data.currency).to.eql('VND'); });",
+            "pm.collectionVariables.set('serviceCode', data.code);"
+          ] } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\"name\":\"Massage D3 Deep Tissue\",\"durationMinutes\":60,\"price\":300000,\"currency\":\"VND\"}" },
+            "url": "{{baseUrl}}/api/v1/admin/massage/services"
+          }
+        },
+        {
+          "name": "Create massage room A",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data; pm.test('room A created', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('AVAILABLE'); }); pm.collectionVariables.set('roomA', data.code);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"branchCode\":\"BR-MSG-D3\",\"branchRoomCode\":\"ROOM-MSG-D3-A\",\"name\":\"Massage D3 Room A\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/rooms" }
+        },
+        {
+          "name": "Create massage room B",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data; pm.test('room B created', () => pm.response.to.have.status(200)); pm.collectionVariables.set('roomB', data.code);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"branchCode\":\"BR-MSG-D3\",\"branchRoomCode\":\"ROOM-MSG-D3-B\",\"name\":\"Massage D3 Room B\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/rooms" }
+        },
+        {
+          "name": "Create massage room C",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data; pm.test('room C created', () => pm.response.to.have.status(200)); pm.collectionVariables.set('roomC', data.code);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"branchCode\":\"BR-MSG-D3\",\"branchRoomCode\":\"ROOM-MSG-D3-C\",\"name\":\"Massage D3 Room C\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/rooms" }
+        },
+        {
+          "name": "Set staff A weekly availability",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('staff A availability saved', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"availability\":[{\"dayOfWeek\":0,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":1,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":2,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":3,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":4,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":5,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":6,\"startTime\":\"06:00\",\"endTime\":\"22:00\"}]}" }, "url": "{{baseUrl}}/api/v1/admin/massage/staff/STF-MSG-D3-A/availability?branchCode=BR-MSG-D3" }
+        },
+        {
+          "name": "Set staff B weekly availability",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('staff B availability saved', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"availability\":[{\"dayOfWeek\":0,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":1,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":2,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":3,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":4,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":5,\"startTime\":\"06:00\",\"endTime\":\"22:00\"},{\"dayOfWeek\":6,\"startTime\":\"06:00\",\"endTime\":\"22:00\"}]}" }, "url": "{{baseUrl}}/api/v1/admin/massage/staff/STF-MSG-D3-B/availability?branchCode=BR-MSG-D3" }
+        }
+      ]
+    },
+    {
+      "name": "2 - Free entitlement, cancellation, and no-show",
+      "item": [
+        {
+          "name": "VIP books with one free session",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const data = pm.response.json().data; pm.test('free booking is confirmed', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CONFIRMED'); pm.expect(data.freeQuotaUsed).to.eql(true); pm.expect(Number(data.paidAmount)).to.eql(0); }); pm.collectionVariables.set('freeBookingCode', data.bookingCode);"
+          ] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"memberCode\":\"MEM-MSG-D3-FREE\",\"branchCode\":\"BR-MSG-D3\",\"serviceCode\":\"{{serviceCode}}\",\"roomCode\":\"{{roomA}}\",\"massageStaffEmployeeCode\":\"STF-MSG-D3-A\",\"startTime\":\"{{freeStart}}\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/bookings" }
+        },
+        {
+          "name": "Create cancellable free booking",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('cancellable booking uses free quota', () => { pm.response.to.have.status(200); pm.expect(data.freeQuotaUsed).to.eql(true); }); pm.collectionVariables.set('cancelBookingCode', data.bookingCode);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"memberCode\":\"MEM-MSG-D3-CANCEL\",\"branchCode\":\"BR-MSG-D3\",\"serviceCode\":\"{{serviceCode}}\",\"roomCode\":\"{{roomA}}\",\"massageStaffEmployeeCode\":\"STF-MSG-D3-A\",\"startTime\":\"{{cancelStart}}\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/bookings" }
+        },
+        {
+          "name": "Cancel early restores the free session",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('valid cancellation restores quota', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CANCELLED'); pm.expect(data.freeQuotaRestored).to.eql(true); });"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"reason\":\"Member cancelled more than 10 hours before start\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/bookings/{{cancelBookingCode}}/cancel-member-request" }
+        },
+        {
+          "name": "Create booking used by no-show fixture",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('no-show candidate is confirmed', () => { pm.response.to.have.status(200); pm.expect(data.freeQuotaUsed).to.eql(true); }); pm.collectionVariables.set('noShowBookingCode', data.bookingCode);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"memberCode\":\"MEM-MSG-D3-NOSHOW\",\"branchCode\":\"BR-MSG-D3\",\"serviceCode\":\"{{serviceCode}}\",\"roomCode\":\"{{roomA}}\",\"massageStaffEmployeeCode\":\"STF-MSG-D3-A\",\"startTime\":\"{{noShowStart}}\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/bookings" }
+        },
+        {
+          "name": "STOP - apply massage_no_show.sql before continuing",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/bookings/{{noShowBookingCode}}" }
+        },
+        {
+          "name": "No-show consumes the free session permanently",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('no-show does not restore quota', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('NO_SHOW'); pm.expect(data.freeQuotaUsed).to.eql(true); pm.expect(data.freeQuotaRestored).to.eql(false); });"] } }],
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/admin/massage/bookings/{{noShowBookingCode}}/no-show" }
+        }
+      ]
+    },
+    {
+      "name": "3 - Exhausted VIP paid online and callback replay",
+      "item": [
+        {
+          "name": "Exhausted VIP receives a full-price pending booking",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('exhausted VIP is not charged silently', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(data.freeQuotaUsed).to.eql(false); pm.expect(Number(data.paidAmount)).to.eql(300000); }); pm.collectionVariables.set('paidBookingCode', data.bookingCode); pm.collectionVariables.set('paidAmount', data.paidAmount);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"memberCode\":\"MEM-MSG-D3-VIP-PAID\",\"branchCode\":\"BR-MSG-D3\",\"serviceCode\":\"{{serviceCode}}\",\"roomCode\":\"{{roomA}}\",\"massageStaffEmployeeCode\":\"STF-MSG-D3-A\",\"startTime\":\"{{paidStart}}\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/bookings" }
+        },
+        {
+          "name": "Create MASSAGE order from the booking snapshot",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('order uses the server-side massage price', () => { pm.response.to.have.status(200); pm.expect(data.orderType).to.eql('MASSAGE'); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(Number(data.totalAmount)).to.eql(Number(pm.collectionVariables.get('paidAmount'))); pm.expect(data.items).to.have.length(1); pm.expect(data.items[0].referenceCode).to.eql(pm.collectionVariables.get('paidBookingCode')); }); pm.collectionVariables.set('paidOrderCode', data.orderCode);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "p6-d3-massage-order-online-001" }], "body": { "mode": "raw", "raw": "{\"bookingCode\":\"{{paidBookingCode}}\"}" }, "url": "{{baseUrl}}/api/v1/admin/orders/massage-purchase" }
+        },
+        {
+          "name": "Initiate MOCK online payment",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('payment awaits provider callback', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PENDING_PAYMENT'); }); pm.collectionVariables.set('paidPaymentCode', data.paymentCode);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "p6-d3-massage-online-001" }], "body": { "mode": "raw", "raw": "{\"provider\":\"MOCK\"}" }, "url": "{{baseUrl}}/api/v1/admin/orders/{{paidOrderCode}}/payments/online" }
+        },
+        {
+          "name": "STOP - snapshot booking and quota counters before callback",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/bookings/{{paidBookingCode}}" }
+        },
+        {
+          "name": "Signed PAID callback confirms the massage booking",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["const timestamp = Math.floor(Date.now() / 1000).toString();", "const rawBody = pm.variables.replaceIn(pm.request.body.raw);", "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);", "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });", "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('callback activates exact VND amount', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(Number(data.amount)).to.eql(Number(pm.collectionVariables.get('paidAmount'))); });"] } }
+          ],
+          "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"providerTransactionId\":\"{{providerTxn}}\",\"paymentCode\":\"{{paidPaymentCode}}\",\"status\":\"PAID\",\"amount\":{{paidAmount}},\"currency\":\"VND\"}" }, "url": "{{baseUrl}}/api/v1/payments/callback/MOCK" }
+        },
+        {
+          "name": "Replay PAID callback is a successful no-op",
+          "event": [
+            { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["const timestamp = Math.floor(Date.now() / 1000).toString();", "const rawBody = pm.variables.replaceIn(pm.request.body.raw);", "const signature = CryptoJS.HmacSHA256(timestamp + '.' + rawBody, pm.collectionVariables.get('callbackSecret')).toString(CryptoJS.enc.Hex);", "pm.request.headers.upsert({ key: 'X-Payment-Timestamp', value: timestamp });", "pm.request.headers.upsert({ key: 'X-Payment-Signature', value: signature });"] } },
+            { "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('callback replay returns prior payment', () => { pm.response.to.have.status(200); pm.expect(data.paymentCode).to.eql(pm.collectionVariables.get('paidPaymentCode')); pm.expect(data.paymentStatus).to.eql('PAID'); });"] } }
+          ],
+          "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"providerTransactionId\":\"{{providerTxn}}\",\"paymentCode\":\"{{paidPaymentCode}}\",\"status\":\"PAID\",\"amount\":{{paidAmount}},\"currency\":\"VND\"}" }, "url": "{{baseUrl}}/api/v1/payments/callback/MOCK" }
+        },
+        {
+          "name": "Booking remains confirmed after replay",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('one booking remains confirmed', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('CONFIRMED'); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(data.hold.status).to.eql('CONSUMED'); });"] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/bookings/{{paidBookingCode}}" }
+        }
+      ]
+    },
+    {
+      "name": "4 - Non-VIP pays full price",
+      "item": [
+        {
+          "name": "Non-VIP booking is fully payable",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('non-VIP consumes no free session', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('PENDING_PAYMENT'); pm.expect(data.freeQuotaUsed).to.eql(false); pm.expect(Number(data.paidAmount)).to.eql(300000); }); pm.collectionVariables.set('nonVipBookingCode', data.bookingCode);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"memberCode\":\"MEM-MSG-D3-NONVIP\",\"branchCode\":\"BR-MSG-D3\",\"serviceCode\":\"{{serviceCode}}\",\"roomCode\":\"{{roomA}}\",\"massageStaffEmployeeCode\":\"STF-MSG-D3-A\",\"startTime\":\"{{nonVipStart}}\"}" }, "url": "{{baseUrl}}/api/v1/admin/massage/bookings" }
+        },
+        {
+          "name": "Create non-VIP MASSAGE order",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('non-VIP order is contract-free', () => { pm.response.to.have.status(200); pm.expect(data.orderType).to.eql('MASSAGE'); pm.expect(data.contractCode).to.eql(null); }); pm.collectionVariables.set('nonVipOrderCode', data.orderCode);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "p6-d3-massage-order-counter-001" }], "body": { "mode": "raw", "raw": "{\"bookingCode\":\"{{nonVipBookingCode}}\"}" }, "url": "{{baseUrl}}/api/v1/admin/orders/massage-purchase" }
+        },
+        {
+          "name": "Counter payment confirms non-VIP booking",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const data = pm.response.json().data; pm.test('counter payment is paid', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PAID'); });"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Idempotency-Key", "value": "p6-d3-massage-counter-001" }], "body": { "mode": "raw", "raw": "{\"paymentMethod\":\"CASH\"}" }, "url": "{{baseUrl}}/api/v1/admin/orders/{{nonVipOrderCode}}/payments/counter" }
+        }
+      ]
+    },
+    {
+      "name": "5 - Required races",
+      "item": [
+        {
+          "name": "Two members race for the same massage room",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/massage/bookings'); const token = pm.collectionVariables.get('token');",
+            "const create = (memberCode, staff) => new Promise((resolve, reject) => pm.sendRequest({ url, method: 'POST', header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: { mode: 'raw', raw: JSON.stringify({ memberCode, branchCode: 'BR-MSG-D3', serviceCode: pm.collectionVariables.get('serviceCode'), roomCode: pm.collectionVariables.get('roomB'), massageStaffEmployeeCode: staff, startTime: pm.collectionVariables.get('roomRaceStart') }) } }, (error, response) => error ? reject(error) : resolve(response)));",
+            "Promise.all([create('MEM-MSG-D3-ROOM-A', 'STF-MSG-D3-A'), create('MEM-MSG-D3-ROOM-B', 'STF-MSG-D3-B')]).then(responses => { pm.test('exactly one request wins and conflict identifies ROOM', () => { pm.expect(responses.map(r => r.code).sort()).to.eql([200, 409]); pm.expect(responses.find(r => r.code === 409).json().message).to.eql('Massage room is already reserved for this period'); }); }).catch(error => pm.test('room race completed', () => { throw error; }));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" }
+        },
+        {
+          "name": "Two members race for the same massage staff",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/massage/bookings'); const token = pm.collectionVariables.get('token');",
+            "const create = (memberCode, roomCode) => new Promise((resolve, reject) => pm.sendRequest({ url, method: 'POST', header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: { mode: 'raw', raw: JSON.stringify({ memberCode, branchCode: 'BR-MSG-D3', serviceCode: pm.collectionVariables.get('serviceCode'), roomCode, massageStaffEmployeeCode: 'STF-MSG-D3-A', startTime: pm.collectionVariables.get('staffRaceStart') }) } }, (error, response) => error ? reject(error) : resolve(response)));",
+            "Promise.all([create('MEM-MSG-D3-STAFF-A', pm.collectionVariables.get('roomA')), create('MEM-MSG-D3-STAFF-B', pm.collectionVariables.get('roomC'))]).then(responses => { pm.test('exactly one request wins and conflict identifies STAFF', () => { pm.expect(responses.map(r => r.code).sort()).to.eql([200, 409]); pm.expect(responses.find(r => r.code === 409).json().message).to.eql('Massage staff is already reserved for this period'); }); }).catch(error => pm.test('staff race completed', () => { throw error; }));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" }
+        },
+        {
+          "name": "Two requests race for the final free session",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "const url = pm.variables.replaceIn('{{baseUrl}}/api/v1/admin/massage/bookings'); const token = pm.collectionVariables.get('token');",
+            "const create = (roomCode, staff, startTime) => new Promise((resolve, reject) => pm.sendRequest({ url, method: 'POST', header: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: { mode: 'raw', raw: JSON.stringify({ memberCode: 'MEM-MSG-D3-QUOTA', branchCode: 'BR-MSG-D3', serviceCode: pm.collectionVariables.get('serviceCode'), roomCode, massageStaffEmployeeCode: staff, startTime }) } }, (error, response) => error ? reject(error) : resolve(response)));",
+            "Promise.all([create(pm.collectionVariables.get('roomA'), 'STF-MSG-D3-A', pm.collectionVariables.get('quotaRaceAStart')), create(pm.collectionVariables.get('roomB'), 'STF-MSG-D3-B', pm.collectionVariables.get('quotaRaceBStart'))]).then(responses => { pm.test('one free booking wins and loser is never charged silently', () => { pm.expect(responses.map(r => r.code).sort()).to.eql([200, 409]); const success = responses.find(r => r.code === 200).json().data; const conflict = responses.find(r => r.code === 409).json(); pm.expect(success.freeQuotaUsed).to.eql(true); pm.expect(conflict.message).to.include('0 free sessions remain'); pm.expect(conflict.message).to.include('300000 VND'); }); }).catch(error => pm.test('quota race completed', () => { throw error; }));"
+          ] } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "callbackSecret", "value": "replace-with-the-same-local-secret" },
+    { "key": "providerTxn", "value": "P6-D3-MOCK-TXN-001" },
+    { "key": "token", "value": "" },
+    { "key": "serviceCode", "value": "" },
+    { "key": "roomA", "value": "" },
+    { "key": "roomB", "value": "" },
+    { "key": "roomC", "value": "" },
+    { "key": "freeBookingCode", "value": "" },
+    { "key": "cancelBookingCode", "value": "" },
+    { "key": "noShowBookingCode", "value": "" },
+    { "key": "paidBookingCode", "value": "" },
+    { "key": "paidOrderCode", "value": "" },
+    { "key": "paidPaymentCode", "value": "" },
+    { "key": "paidAmount", "value": "" },
+    { "key": "nonVipBookingCode", "value": "" },
+    { "key": "nonVipOrderCode", "value": "" },
+    { "key": "freeStart", "value": "" },
+    { "key": "paidStart", "value": "" },
+    { "key": "nonVipStart", "value": "" },
+    { "key": "cancelStart", "value": "" },
+    { "key": "roomRaceStart", "value": "" },
+    { "key": "noShowStart", "value": "" },
+    { "key": "staffRaceStart", "value": "" },
+    { "key": "quotaRaceAStart", "value": "" },
+    { "key": "quotaRaceBStart", "value": "" }
+  ]
+}

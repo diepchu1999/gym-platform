@@ -1,5 +1,6 @@
 package com.gym.booking.adapter.out.persistence;
 
+import com.gym.booking.api.BookingRef;
 import com.gym.booking.application.port.out.ReadBookingPort;
 import com.gym.booking.application.port.out.WriteBookingLifecyclePort;
 import com.gym.booking.domain.BookingActorType;
@@ -17,6 +18,12 @@ import com.gym.shared.persistence.Rows;
 import org.springframework.jdbc.core.RowMapper;
 
 final class BookingRowMappers {
+    static final RowMapper<BookingRef> BOOKING_REF = (rs, rowNum) -> new BookingRef(
+            Rows.longValue(rs, "id"),
+            Rows.string(rs, "booking_code"),
+            Rows.string(rs, "status")
+    );
+
     static final RowMapper<Booking> BOOKING = (rs, rowNum) -> new Booking(
             Rows.longValue(rs, "id"),
             Rows.string(rs, "booking_code"),
