@@ -78,7 +78,7 @@ erDiagram
   là đã ký và đang chờ thanh toán. `effective_from/effective_to` vẫn `NULL`.
 
 ## `order` + `order_item`
-**order**: id · order_code UNIQUE · member_id FK · branch_id FK · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id FK NULL · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · total_amount NUMERIC(14,2) · currency · coupon_id FK NULL (P8) · idempotency_key NULL · request_fingerprint NULL · created_at/updated_at.
+**order**: id · order_code UNIQUE · member_id FK · branch_id FK · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id FK NULL · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · subtotal_amount NUMERIC(14,2) · discount_amount NUMERIC(14,2) · total_amount NUMERIC(14,2), CHECK total = subtotal - discount · currency · coupon_id logical ref promotion.coupon NULL · idempotency_key NULL · request_fingerprint NULL · created_at/updated_at.
 
 **order_item**: id · order_id FK · item_type CHECK IN ('PACKAGE','PRODUCT','PANTRY','SESSION') · ref_id BIGINT (plan/product) · description · quantity INT CHECK(>0) · unit_price NUMERIC(14,2) · line_amount NUMERIC(14,2) · created_at. (POS nhiều dòng — P7 dùng lại order/order_item, không tạo bảng sale_order riêng.)
 

@@ -29,19 +29,22 @@ class InstallmentPaymentService implements InstallmentPaymentProvisioning {
     private final WritePaymentPort writePaymentPort;
     private final PackagePaymentPreparationService paymentPreparation;
     private final PaidPackageActivationService paidPackageActivation;
+    private final OrderCouponSettlementService couponSettlement;
 
     InstallmentPaymentService(
             ReadCustomerOrderPort readCustomerOrderPort,
             ReadPaymentPort readPaymentPort,
             WritePaymentPort writePaymentPort,
             PackagePaymentPreparationService paymentPreparation,
-            PaidPackageActivationService paidPackageActivation
+            PaidPackageActivationService paidPackageActivation,
+            OrderCouponSettlementService couponSettlement
     ) {
         this.readCustomerOrderPort = readCustomerOrderPort;
         this.readPaymentPort = readPaymentPort;
         this.writePaymentPort = writePaymentPort;
         this.paymentPreparation = paymentPreparation;
         this.paidPackageActivation = paidPackageActivation;
+        this.couponSettlement = couponSettlement;
     }
 
     @Override
@@ -112,6 +115,7 @@ class InstallmentPaymentService implements InstallmentPaymentProvisioning {
                     "Installment payment could not move from PENDING_PAYMENT to PAID"
             );
         }
+        couponSettlement.consumeIfPresent(order, disbursedAt);
         ReadPaymentPort.PaymentSource paid = paidPackageActivation.activate(
                 order,
                 payment.id(),

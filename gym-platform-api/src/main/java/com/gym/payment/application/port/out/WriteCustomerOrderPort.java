@@ -14,6 +14,15 @@ public interface WriteCustomerOrderPort {
 
     Optional<BigDecimal> recalculateDraftTotal(long orderId);
 
+    int applyCouponPrice(
+            long orderId,
+            long couponId,
+            BigDecimal expectedSubtotal,
+            BigDecimal discountAmount,
+            BigDecimal totalAmount,
+            String currency
+    );
+
     int attachContract(long orderId, long contractId);
 
     int moveDraftToPendingPayment(String orderCode);

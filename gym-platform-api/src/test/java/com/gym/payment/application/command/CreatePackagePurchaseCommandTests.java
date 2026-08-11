@@ -55,6 +55,25 @@ class CreatePackagePurchaseCommandTests {
     }
 
     @Test
+    void fingerprintIncludesNormalizedCouponCode() {
+        CreatePackagePurchaseCommand withoutCoupon = CreatePackagePurchaseCommand.from(
+                "MEM-001", "HCM-Q1", "PP-MONTHLY", 1,
+                null, "request-1", "keycloak-user"
+        );
+        CreatePackagePurchaseCommand withCoupon = CreatePackagePurchaseCommand.from(
+                "MEM-001", "HCM-Q1", "PP-MONTHLY", 1,
+                " student20 ", "request-1", "keycloak-user"
+        );
+        CreatePackagePurchaseCommand normalizedReplay = CreatePackagePurchaseCommand.from(
+                "MEM-001", "HCM-Q1", "PP-MONTHLY", 1,
+                "STUDENT20", "request-1", "keycloak-user"
+        );
+
+        assertNotEquals(withoutCoupon.requestFingerprint(), withCoupon.requestFingerprint());
+        assertEquals(withCoupon.requestFingerprint(), normalizedReplay.requestFingerprint());
+    }
+
+    @Test
     void idempotencyKeyIsRequiredAndBounded() {
         assertThrows(
                 DomainException.class,

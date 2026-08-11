@@ -18,11 +18,14 @@ import com.gym.pt.api.PtPackagePlanTierDirectory;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
+import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,6 +43,8 @@ class PtSessionPurchaseCommandService implements CreatePtSessionPurchaseUseCase 
     private final PtPackagePlanTierDirectory tierDirectory;
     private final BranchAuthorizationService authorizationService;
     private final OrderDetailAssembler assembler;
+    private final OrderCouponPricingService couponPricing;
+    private final Clock clock;
 
     PtSessionPurchaseCommandService(
             ReadCustomerOrderPort readCustomerOrderPort,
@@ -49,7 +54,9 @@ class PtSessionPurchaseCommandService implements CreatePtSessionPurchaseUseCase 
             PackagePlanDirectory packagePlanDirectory,
             PtPackagePlanTierDirectory tierDirectory,
             BranchAuthorizationService authorizationService,
-            OrderDetailAssembler assembler
+            OrderDetailAssembler assembler,
+            OrderCouponPricingService couponPricing,
+            Clock clock
     ) {
         this.readCustomerOrderPort = readCustomerOrderPort;
         this.writeCustomerOrderPort = writeCustomerOrderPort;
@@ -59,6 +66,8 @@ class PtSessionPurchaseCommandService implements CreatePtSessionPurchaseUseCase 
         this.tierDirectory = tierDirectory;
         this.authorizationService = authorizationService;
         this.assembler = assembler;
+        this.couponPricing = couponPricing;
+        this.clock = clock;
     }
 
     @Override
@@ -68,7 +77,7 @@ class PtSessionPurchaseCommandService implements CreatePtSessionPurchaseUseCase 
                 .orElseThrow(() -> DomainException.validation(
                         "branchCode not found: " + command.branchCode()
                 ));
-        authorizationService.requireBranchPermission(
+        StaffPrincipalRef principal = authorizationService.requireBranchPermission(
                 command.keycloakUserId(),
                 branch.code(),
                 SecurityPermission.PACKAGE_SELL
@@ -135,6 +144,11 @@ class PtSessionPurchaseCommandService implements CreatePtSessionPurchaseUseCase 
         if (recalculatedTotal.compareTo(unitPrice) != 0) {
             throw DomainException.conflict("Order total does not match its item total");
         }
+        couponPricing.applyIfRequested(
+                command.couponCode(), member.id(), orderId, insertedOrder.get().code(),
+                branch.id(), OrderType.PT_SESSION, recalculatedTotal,
+                packagePlan.currency(), principal, OffsetDateTime.now(clock)
+        );
         if (writeCustomerOrderPort.movePtSessionDraftToPendingPayment(
                 insertedOrder.get().code()
         ) == 0) {

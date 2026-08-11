@@ -1,0 +1,145 @@
+{
+  "info": {
+    "name": "Gym Platform - CRM P8.D",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{"key": "token", "value": "{{token}}", "type": "string"}]
+  },
+  "variable": [
+    {"key": "baseUrl", "value": "http://localhost:8080"},
+    {"key": "token", "value": ""},
+    {"key": "branchCode", "value": "BR-TEST"},
+    {"key": "memberCode", "value": "MB-TEST"},
+    {"key": "assigneeEmployeeCode", "value": "ST-CARE"},
+    {"key": "leadCode", "value": ""},
+    {"key": "taskCode", "value": ""},
+    {"key": "ticketCode", "value": ""}
+  ],
+  "item": [
+    {
+      "name": "1 - Lead lifecycle",
+      "item": [
+        {
+          "name": "Create lead",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"branchCode\": \"{{branchCode}}\",\n  \"fullName\": \"CRM Postman Lead\",\n  \"phone\": \"0909000111\",\n  \"source\": \"POSTMAN\",\n  \"interestedService\": \"TRIAL\",\n  \"assigneeEmployeeCode\": \"{{assigneeEmployeeCode}}\",\n  \"nextFollowUpAt\": \"2030-01-01T09:00:00+07:00\"\n}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/leads"
+          },
+          "event": [{"listen": "test", "script": {"exec": ["pm.test('created', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('leadCode', pm.response.json().data.code);"]}}]
+        },
+        {"name": "Contact lead", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/leads/{{leadCode}}/contact"}},
+        {"name": "Mark interested", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/leads/{{leadCode}}/mark-interested"}},
+        {"name": "Mark visited", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/leads/{{leadCode}}/mark-visited"}},
+        {"name": "Mark trial registered", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/leads/{{leadCode}}/mark-trial-registered"}},
+        {
+          "name": "Convert to existing member",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"memberCode\":\"{{memberCode}}\"}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/leads/{{leadCode}}/convert"
+          },
+          "event": [{"listen": "test", "script": {"exec": ["pm.test('converted', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.status).to.eql('CONVERTED'); });"]}}]
+        },
+        {
+          "name": "Convert twice is rejected",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"memberCode\":\"{{memberCode}}\"}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/leads/{{leadCode}}/convert"
+          },
+          "event": [{"listen": "test", "script": {"exec": ["pm.test('duplicate conversion rejected', () => pm.expect(pm.response.code).to.be.oneOf([400,409]));"]}}]
+        }
+      ]
+    },
+    {
+      "name": "2 - Care task and note",
+      "item": [
+        {
+          "name": "Create NO_SHOW_CALL manually",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"branchCode\": \"{{branchCode}}\",\n  \"memberCode\": \"{{memberCode}}\",\n  \"taskType\": \"NO_SHOW_CALL\",\n  \"assigneeEmployeeCode\": \"{{assigneeEmployeeCode}}\",\n  \"dueAt\": \"2030-01-01T10:00:00+07:00\",\n  \"note\": \"Manual P8.D smoke task\"\n}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/care-tasks"
+          },
+          "event": [{"listen": "test", "script": {"exec": ["pm.test('task created', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('taskCode', pm.response.json().data.taskCode);"]}}]
+        },
+        {"name": "Start task", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/care-tasks/{{taskCode}}/start"}},
+        {
+          "name": "Complete task",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"result\":\"Member contacted successfully\"}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/care-tasks/{{taskCode}}/complete"
+          },
+          "event": [{"listen": "test", "script": {"exec": ["pm.test('task done', () => pm.expect(pm.response.json().data.status).to.eql('DONE'));"]}}]
+        },
+        {
+          "name": "Add member care note",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"branchCode\": \"{{branchCode}}\",\n  \"memberCode\": \"{{memberCode}}\",\n  \"noteType\": \"FOLLOW_UP\",\n  \"note\": \"Member prefers evening calls\"\n}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/care-notes"
+          }
+        },
+        {"name": "Member timeline", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/admin/crm/care-notes?branchCode={{branchCode}}&memberCode={{memberCode}}"}}
+      ]
+    },
+    {
+      "name": "3 - Ticket lifecycle",
+      "item": [
+        {
+          "name": "Create ticket",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\n  \"branchCode\": \"{{branchCode}}\",\n  \"memberCode\": \"{{memberCode}}\",\n  \"category\": \"COMPLAINT\",\n  \"priority\": \"HIGH\",\n  \"description\": \"CRM Postman complaint\"\n}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/tickets"
+          },
+          "event": [{"listen": "test", "script": {"exec": ["pm.test('ticket created', () => pm.response.to.have.status(200));", "pm.collectionVariables.set('ticketCode', pm.response.json().data.ticketCode);"]}}]
+        },
+        {
+          "name": "Assign ticket",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"assigneeEmployeeCode\":\"{{assigneeEmployeeCode}}\"}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/tickets/{{ticketCode}}/assign"
+          }
+        },
+        {"name": "Start ticket", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/tickets/{{ticketCode}}/start"}},
+        {"name": "Wait for customer", "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/tickets/{{ticketCode}}/wait-for-customer"}},
+        {
+          "name": "Resolve ticket",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"resolution\":\"Customer accepted the resolution\"}"},
+            "url": "{{baseUrl}}/api/v1/admin/crm/tickets/{{ticketCode}}/resolve"
+          }
+        },
+        {
+          "name": "Close ticket and write audit",
+          "request": {"method": "POST", "url": "{{baseUrl}}/api/v1/admin/crm/tickets/{{ticketCode}}/close"},
+          "event": [{"listen": "test", "script": {"exec": ["pm.test('ticket closed', () => pm.expect(pm.response.json().data.status).to.eql('CLOSED'));"]}}]
+        }
+      ]
+    },
+    {
+      "name": "4 - Branch-scoped reads",
+      "item": [
+        {"name": "Search leads", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/admin/crm/leads?branchCode={{branchCode}}&page=1&size=20"}},
+        {"name": "Search care tasks", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/admin/crm/care-tasks?branchCode={{branchCode}}&page=1&size=20"}},
+        {"name": "Search tickets", "request": {"method": "GET", "url": "{{baseUrl}}/api/v1/admin/crm/tickets?branchCode={{branchCode}}&page=1&size=20"}}
+      ]
+    }
+  ]
+}

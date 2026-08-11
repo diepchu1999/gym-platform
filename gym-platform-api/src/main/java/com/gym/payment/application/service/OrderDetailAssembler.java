@@ -17,6 +17,7 @@ import com.gym.payment.domain.CustomerOrderItem;
 import com.gym.payment.domain.OrderItemType;
 import com.gym.payment.domain.OrderType;
 import com.gym.privateroom.api.PrivateRoomPaymentDirectory;
+import com.gym.promotion.api.CouponDirectory;
 import com.gym.shared.error.DomainException;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +34,7 @@ class OrderDetailAssembler {
     private final PrivateRoomPaymentDirectory privateRoomDirectory;
     private final MassagePaymentDirectory massageDirectory;
     private final InventoryProductDirectory inventoryProducts;
+    private final CouponDirectory couponDirectory;
 
     OrderDetailAssembler(
             MemberDirectory memberDirectory,
@@ -40,7 +42,8 @@ class OrderDetailAssembler {
             PackagePlanDirectory packagePlanDirectory,
             PrivateRoomPaymentDirectory privateRoomDirectory,
             MassagePaymentDirectory massageDirectory,
-            InventoryProductDirectory inventoryProducts
+            InventoryProductDirectory inventoryProducts,
+            CouponDirectory couponDirectory
     ) {
         this.memberDirectory = memberDirectory;
         this.contractDirectory = contractDirectory;
@@ -48,6 +51,7 @@ class OrderDetailAssembler {
         this.privateRoomDirectory = privateRoomDirectory;
         this.massageDirectory = massageDirectory;
         this.inventoryProducts = inventoryProducts;
+        this.couponDirectory = couponDirectory;
     }
 
     OrderDetail toDetail(
@@ -75,7 +79,10 @@ class OrderDetailAssembler {
                 branch.name(),
                 order.orderType().name(),
                 contractCode,
+                couponCode(order),
                 order.status().name(),
+                order.subtotalAmount(),
+                order.discountAmount(),
                 order.totalAmount(),
                 order.currency(),
                 itemDetails,
@@ -188,5 +195,16 @@ class OrderDetailAssembler {
                 .orElseThrow(() -> DomainException.notFound(
                         "Contract not found for order: " + order.code()
                 ));
+    }
+
+    private String couponCode(CustomerOrder order) {
+        if (order.couponId() == null) {
+            return null;
+        }
+        return couponDirectory.findById(order.couponId())
+                .orElseThrow(() -> DomainException.notFound(
+                        "Coupon not found for order: " + order.code()
+                ))
+                .code();
     }
 }

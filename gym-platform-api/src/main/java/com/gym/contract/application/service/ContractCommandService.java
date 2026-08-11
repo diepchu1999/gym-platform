@@ -1,5 +1,7 @@
 package com.gym.contract.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.contract.api.ContractProvisioning;
@@ -16,6 +18,7 @@ import com.gym.messaging.api.OutboxRecorder;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
+import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +39,7 @@ class ContractCommandService implements SignContractUseCase, ContractProvisionin
     private final BranchAuthorizationService authorizationService;
     private final ContractDetailAssembler assembler;
     private final OutboxRecorder outboxRecorder;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     ContractCommandService(
@@ -45,6 +49,7 @@ class ContractCommandService implements SignContractUseCase, ContractProvisionin
             BranchAuthorizationService authorizationService,
             ContractDetailAssembler assembler,
             OutboxRecorder outboxRecorder,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readContractPort = readContractPort;
@@ -53,6 +58,7 @@ class ContractCommandService implements SignContractUseCase, ContractProvisionin
         this.authorizationService = authorizationService;
         this.assembler = assembler;
         this.outboxRecorder = outboxRecorder;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -152,7 +158,7 @@ class ContractCommandService implements SignContractUseCase, ContractProvisionin
                 .orElseThrow(() -> DomainException.notFound(
                         "Sale branch not found for contract: " + contract.code()
                 ));
-        authorizationService.requireBranchPermission(
+        StaffPrincipalRef principal = authorizationService.requireBranchPermission(
                 command.keycloakUserId(),
                 branch.code(),
                 SecurityPermission.PACKAGE_SELL
@@ -171,7 +177,16 @@ class ContractCommandService implements SignContractUseCase, ContractProvisionin
                 .orElseThrow(() -> DomainException.notFound(
                         "Contract could not be reloaded after signing: " + contract.code()
                 ));
-        // TODO(P8 audit): record the staff principal that confirmed the signature.
+        auditRecorder.record(AuditRecord.staffAction(
+                principal,
+                "CONTRACT_SIGNATURE_CONFIRMED",
+                "CONTRACT",
+                signed.id(),
+                signed.code(),
+                branch.id(),
+                new ContractSignatureSnapshot(contract.status(), contract.signedAt()),
+                new ContractSignatureSnapshot(signed.status(), signed.signedAt())
+        ));
         return assembler.toDetail(signed, branch);
     }
 
@@ -217,5 +232,11 @@ class ContractCommandService implements SignContractUseCase, ContractProvisionin
                     "Contract is already ACTIVE with a different effective period"
             );
         }
+    }
+
+    private record ContractSignatureSnapshot(
+            ContractStatus status,
+            OffsetDateTime signedAt
+    ) {
     }
 }

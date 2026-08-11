@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,6 +37,18 @@ class PtReadAdapter implements ReadPtPort {
                 "staffId",
                 staffId,
                 Types.BIGINT
+        );
+    }
+
+    @Override
+    public List<TrainerProfileSource> findTrainersByIds(Collection<Long> trainerIds) {
+        if (trainerIds == null || trainerIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(PtSqlPaths.FIND_TRAINERS_BY_IDS),
+                new MapSqlParameterSource("trainerIds", trainerIds),
+                PtRowMappers.TRAINER_PROFILE
         );
     }
 

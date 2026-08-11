@@ -1,5 +1,7 @@
 package com.gym.payment.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.payment.application.command.RecordCounterPaymentCommand;
@@ -33,6 +35,7 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
     private final PaidOrderActivationService paidOrderActivation;
     private final BranchAuthorizationService authorizationService;
     private final PaymentDetailAssembler assembler;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     CounterPaymentCommandService(
@@ -44,6 +47,7 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
             PaidOrderActivationService paidOrderActivation,
             BranchAuthorizationService authorizationService,
             PaymentDetailAssembler assembler,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readCustomerOrderPort = readCustomerOrderPort;
@@ -54,6 +58,7 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
         this.paidOrderActivation = paidOrderActivation;
         this.authorizationService = authorizationService;
         this.assembler = assembler;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -105,7 +110,28 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
                 activatedAt,
                 Map.of("recordedByEmployeeCode", principal.employeeCode())
         );
-        // TODO(P8 audit): record the principal that confirmed the counter payment.
+        auditRecorder.record(AuditRecord.staffAction(
+                principal,
+                "COUNTER_PAYMENT_CONFIRMED",
+                "PAYMENT",
+                paid.payment().id(),
+                paid.payment().code(),
+                branch.id(),
+                new PaymentAuditSnapshot(
+                        paid.orderCode(),
+                        PaymentStatus.PENDING_PAYMENT,
+                        paid.payment().amount(),
+                        paid.payment().currency(),
+                        null
+                ),
+                new PaymentAuditSnapshot(
+                        paid.orderCode(),
+                        paid.payment().status(),
+                        paid.payment().amount(),
+                        paid.payment().currency(),
+                        paid.payment().paidAt()
+                )
+        ));
         return assembler.toDetail(paid, branch);
     }
 
@@ -163,6 +189,15 @@ class CounterPaymentCommandService implements RecordCounterPaymentUseCase {
                 .orElseThrow(() -> DomainException.notFound(
                         "Branch not found for order: " + order.code()
                 ));
+    }
+
+    private record PaymentAuditSnapshot(
+            String orderCode,
+            PaymentStatus status,
+            java.math.BigDecimal amount,
+            String currency,
+            OffsetDateTime paidAt
+    ) {
     }
 
 }

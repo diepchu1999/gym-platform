@@ -107,6 +107,7 @@ class AdminCustomerOrderController {
                                                 item.productSku(), item.quantity()
                                         ))
                                 .toList(),
+                request.couponCode(),
                 idempotencyKey,
                 jwt.getSubject()
         );
@@ -168,6 +169,7 @@ class AdminCustomerOrderController {
                 request.branchCode(),
                 request.packagePlanCode(),
                 request.quantity(),
+                request.couponCode(),
                 idempotencyKey,
                 jwt.getSubject()
         );
@@ -189,6 +191,7 @@ class AdminCustomerOrderController {
                 request.branchCode(),
                 request.packagePlanCode(),
                 request.quantity(),
+                request.couponCode(),
                 idempotencyKey,
                 jwt.getSubject()
         );
@@ -210,6 +213,7 @@ class AdminCustomerOrderController {
                 request.branchCode(),
                 request.packagePlanCode(),
                 request.quantity(),
+                request.couponCode(),
                 idempotencyKey,
                 jwt.getSubject()
         );

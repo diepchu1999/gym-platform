@@ -1,5 +1,7 @@
 package com.gym.inventory.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchRef;
 import com.gym.inventory.application.command.CreatePurchaseOrderCommand;
 import com.gym.inventory.application.command.PurchaseOrderActionCommand;
@@ -15,6 +17,7 @@ import com.gym.inventory.application.view.PurchaseOrderDetail;
 import com.gym.inventory.domain.ProductPartnerType;
 import com.gym.inventory.domain.PurchaseOrderAmountPolicy;
 import com.gym.inventory.domain.PurchaseOrderTransitionPolicy;
+import com.gym.inventory.domain.PurchaseOrderStatus;
 import com.gym.inventory.domain.BatchStockInvariant;
 import com.gym.messaging.api.OutboxRecorder;
 import com.gym.shared.error.DomainException;
@@ -42,6 +45,7 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
     private final WriteProductBatchPort writeBatchPort;
     private final InventoryAccess access;
     private final OutboxRecorder outboxRecorder;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     PurchaseOrderCommandService(
@@ -53,6 +57,7 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
             WriteProductBatchPort writeBatchPort,
             InventoryAccess access,
             OutboxRecorder outboxRecorder,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readOrderPort = readOrderPort;
@@ -63,6 +68,7 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
         this.writeBatchPort = writeBatchPort;
         this.access = access;
         this.outboxRecorder = outboxRecorder;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -94,6 +100,11 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
                 inserted.id(),
                 inserted.code(),
                 "PurchaseOrderCreated",
+                null,
+                PurchaseOrderStatus.DRAFT,
+                managed.branch().id(),
+                partner.code(),
+                total,
                 managed.actor()
         );
         return reload(inserted.code(), managed.branch());
@@ -112,7 +123,11 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
         if (writeOrderPort.markOrdered(order.code()) == 0) {
             throw concurrentlyModified(order.code());
         }
-        recordEvent(order.id(), order.code(), "PurchaseOrderOrdered", managed.actor());
+        recordEvent(
+                order.id(), order.code(), "PurchaseOrderOrdered", order.status(),
+                PurchaseOrderStatus.ORDERED, managed.branch().id(), order.partnerCode(),
+                order.totalAmount(), managed.actor()
+        );
         return reload(order.code(), managed.branch());
     }
 
@@ -155,7 +170,11 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
                     )
             );
         }
-        recordEvent(order.id(), order.code(), "PurchaseOrderReceived", managed.actor());
+        recordEvent(
+                order.id(), order.code(), "PurchaseOrderReceived", order.status(),
+                PurchaseOrderStatus.RECEIVED, managed.branch().id(), order.partnerCode(),
+                order.totalAmount(), managed.actor()
+        );
         return reload(order.code(), managed.branch());
     }
 
@@ -305,9 +324,31 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
             long id,
             String code,
             String eventType,
+            PurchaseOrderStatus previousStatus,
+            PurchaseOrderStatus newStatus,
+            long branchId,
+            String partnerCode,
+            BigDecimal totalAmount,
             StaffPrincipalRef actor
     ) {
-        // TODO P8: mirror sensitive inventory actions into audit_log.
+        auditRecorder.record(AuditRecord.staffAction(
+                actor,
+                toAuditAction(eventType),
+                "PURCHASE_ORDER",
+                id,
+                code,
+                branchId,
+                previousStatus == null ? null : new PurchaseOrderAuditSnapshot(
+                        previousStatus,
+                        partnerCode,
+                        totalAmount
+                ),
+                new PurchaseOrderAuditSnapshot(
+                        newStatus,
+                        partnerCode,
+                        totalAmount
+                )
+        ));
         outboxRecorder.record(
                 "purchase_order",
                 id,
@@ -319,6 +360,22 @@ class PurchaseOrderCommandService implements ManagePurchaseOrderUseCase {
                         "occurredAt", OffsetDateTime.now(clock).toString()
                 )
         );
+    }
+
+    private static String toAuditAction(String eventType) {
+        return switch (eventType) {
+            case "PurchaseOrderCreated" -> "PURCHASE_ORDER_CREATED";
+            case "PurchaseOrderOrdered" -> "PURCHASE_ORDER_ORDERED";
+            case "PurchaseOrderReceived" -> "PURCHASE_ORDER_RECEIVED";
+            default -> throw new IllegalArgumentException("Unsupported purchase order event: " + eventType);
+        };
+    }
+
+    private record PurchaseOrderAuditSnapshot(
+            PurchaseOrderStatus status,
+            String partnerCode,
+            BigDecimal totalAmount
+    ) {
     }
 
     private static DomainException concurrentlyModified(String code) {

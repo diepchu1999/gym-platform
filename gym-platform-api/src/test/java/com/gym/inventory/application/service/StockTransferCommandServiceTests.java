@@ -1,5 +1,6 @@
 package com.gym.inventory.application.service;
 
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchRef;
 import com.gym.inventory.application.command.StockTransferActionCommand;
 import com.gym.inventory.application.port.out.ReadProductBatchPort;
@@ -68,6 +69,7 @@ class StockTransferCommandServiceTests {
                 staff,
                 access,
                 mock(OutboxRecorder.class),
+                mock(AuditRecorder.class),
                 Clock.fixed(
                         Instant.parse("2026-08-08T03:00:00Z"), ZoneOffset.UTC
                 )

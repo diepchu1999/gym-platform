@@ -4,6 +4,7 @@ public record CreateClassPassPurchaseRequest(
         String memberCode,
         String branchCode,
         String packagePlanCode,
-        Integer quantity
+        Integer quantity,
+        String couponCode
 ) {
 }

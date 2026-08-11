@@ -13,6 +13,7 @@ public record CreateInventorySaleCommand(
         String branchCode,
         InventorySaleType saleType,
         List<Item> items,
+        String couponCode,
         String idempotencyKey,
         String requestFingerprint,
         String keycloakUserId
@@ -28,6 +29,21 @@ public record CreateInventorySaleCommand(
             String branchCode,
             InventorySaleType saleType,
             List<RawItem> items,
+            String idempotencyKey,
+            String keycloakUserId
+    ) {
+        return from(
+                memberCode, branchCode, saleType, items,
+                null, idempotencyKey, keycloakUserId
+        );
+    }
+
+    public static CreateInventorySaleCommand from(
+            String memberCode,
+            String branchCode,
+            InventorySaleType saleType,
+            List<RawItem> items,
+            String couponCode,
             String idempotencyKey,
             String keycloakUserId
     ) {
@@ -58,6 +74,7 @@ public record CreateInventorySaleCommand(
                 })
                 .sorted(java.util.Comparator.comparing(Item::productSku))
                 .toList();
+        String normalizedCouponCode = CouponCodes.normalizeOptional(couponCode);
         String normalizedIdempotencyKey = Validations.requireText(
                 idempotencyKey, "Idempotency-Key"
         );
@@ -71,12 +88,14 @@ public record CreateInventorySaleCommand(
                 normalizedBranchCode,
                 saleType,
                 normalizedItems,
+                normalizedCouponCode,
                 normalizedIdempotencyKey,
                 InventorySalePurchaseFingerprint.hash(
                         normalizedMemberCode,
                         normalizedBranchCode,
                         saleType,
-                        normalizedItems
+                        normalizedItems,
+                        normalizedCouponCode
                 ),
                 Validations.requireText(keycloakUserId, "keycloakUserId")
         );

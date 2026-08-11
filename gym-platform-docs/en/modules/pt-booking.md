@@ -159,14 +159,14 @@ PT Booking Detail:
 - entitlement_restored_at
 
 PT Rating:
-- id
-- booking_id
-- member_id
-- trainer_id
-- rating
-- comment
-- visible_to_trainer
-- created_at
+- Data lives only in `rating.rating`; `pt.pt_rating` no longer exists.
+- `booking_id`, trainer `subject_id`, `author_member_id`, `branch_id`, rating,
+  comment, `author_visible_to_subject=false`, and created_at.
+- A rating is eligible only after the exact member/trainer PT booking is completed.
+- Trainers may read their own scores/content but never the author under BR-035;
+  managers use a separate `RATING_VIEW_AUTHOR` endpoint and that identity read is audited.
+- There is no staff-facing HTTP submission endpoint. Submission waits for member
+  authentication so the member expresses their own opinion instead of staff entering it.
 
 ## Current APIs (P6.B1-B3)
 

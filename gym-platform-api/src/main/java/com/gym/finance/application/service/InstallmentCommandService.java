@@ -1,5 +1,7 @@
 package com.gym.finance.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.finance.application.command.ApproveInstallmentCommand;
@@ -12,6 +14,7 @@ import com.gym.finance.application.port.out.WriteInstallmentPort;
 import com.gym.finance.application.view.InstallmentDetail;
 import com.gym.finance.domain.InstallmentApplication;
 import com.gym.finance.domain.InstallmentPaymentPolicy;
+import com.gym.finance.domain.InstallmentStatus;
 import com.gym.payment.api.InstallmentActivationRef;
 import com.gym.payment.api.InstallmentPaymentProvisioning;
 import com.gym.payment.api.PaymentOrderDirectory;
@@ -19,6 +22,7 @@ import com.gym.payment.api.PaymentOrderRef;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
+import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +37,7 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
     private final InstallmentPaymentProvisioning paymentProvisioning;
     private final BranchDirectory branchDirectory;
     private final BranchAuthorizationService authorizationService;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     InstallmentCommandService(
@@ -42,6 +47,7 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
             InstallmentPaymentProvisioning paymentProvisioning,
             BranchDirectory branchDirectory,
             BranchAuthorizationService authorizationService,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readInstallmentPort = readInstallmentPort;
@@ -50,6 +56,7 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
         this.paymentProvisioning = paymentProvisioning;
         this.branchDirectory = branchDirectory;
         this.authorizationService = authorizationService;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -126,8 +133,9 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
         ) == 0) {
             throw invalidTransition(context.application(), "APPROVED");
         }
-        // TODO(P8 audit): record the principal that approved the installment.
-        return refreshedDetail(context, null);
+        InstallmentApplication approved = reload(context.application().code());
+        recordAudit(context, approved, "INSTALLMENT_APPROVED", null);
+        return toDetail(approved, context.order(), context.branch(), null);
     }
 
     @Override
@@ -144,8 +152,9 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
         ) == 0) {
             throw invalidTransition(context.application(), "REJECTED");
         }
-        // TODO(P8 audit): record the principal that rejected the installment.
-        return refreshedDetail(context, null);
+        InstallmentApplication rejected = reload(context.application().code());
+        recordAudit(context, rejected, "INSTALLMENT_REJECTED", null);
+        return toDetail(rejected, context.order(), context.branch(), null);
     }
 
     @Override
@@ -172,7 +181,7 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
                 disbursed.provider(),
                 OffsetDateTime.now(clock)
         );
-        // TODO(P8 audit): record the principal that confirmed disbursement.
+        recordAudit(context, disbursed, "INSTALLMENT_DISBURSED", activation.paymentCode());
         return toDetail(
                 disbursed,
                 context.order(),
@@ -200,12 +209,12 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
                         "Order not found for installment: " + application.code()
                 ));
         BranchRef branch = requireBranch(order);
-        authorizationService.requireBranchPermission(
+        StaffPrincipalRef actor = authorizationService.requireBranchPermission(
                 keycloakUserId,
                 branch.code(),
                 permission
         );
-        return new OperationContext(application, order, branch);
+        return new OperationContext(application, order, branch, actor);
     }
 
     private BranchRef requireBranch(PaymentOrderRef order) {
@@ -241,6 +250,24 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
                 context.branch(),
                 paymentCode
         );
+    }
+
+    private void recordAudit(
+            OperationContext context,
+            InstallmentApplication after,
+            String action,
+            String paymentCode
+    ) {
+        auditRecorder.record(AuditRecord.staffAction(
+                context.actor(),
+                action,
+                "INSTALLMENT_APPLICATION",
+                after.id(),
+                after.code(),
+                context.branch().id(),
+                InstallmentAuditSnapshot.from(context.application(), context.order().code(), null),
+                InstallmentAuditSnapshot.from(after, context.order().code(), paymentCode)
+        ));
     }
 
     private static DomainException invalidTransition(
@@ -281,7 +308,34 @@ class InstallmentCommandService implements ManageInstallmentUseCase {
     private record OperationContext(
             InstallmentApplication application,
             PaymentOrderRef order,
-            BranchRef branch
+            BranchRef branch,
+            StaffPrincipalRef actor
     ) {
+    }
+
+    private record InstallmentAuditSnapshot(
+            InstallmentStatus status,
+            String orderCode,
+            String provider,
+            String providerApplicationCode,
+            java.math.BigDecimal amount,
+            String paymentCode,
+            boolean rejectionReasonProvided
+    ) {
+        private static InstallmentAuditSnapshot from(
+                InstallmentApplication application,
+                String orderCode,
+                String paymentCode
+        ) {
+            return new InstallmentAuditSnapshot(
+                    application.status(),
+                    orderCode,
+                    application.provider(),
+                    application.providerApplicationCode(),
+                    application.amount(),
+                    paymentCode,
+                    application.rejectedReason() != null
+            );
+        }
     }
 }

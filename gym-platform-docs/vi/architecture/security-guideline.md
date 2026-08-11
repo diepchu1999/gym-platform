@@ -53,6 +53,12 @@ Quy tắc:
 - Dùng signed URL cho truy cập tạm thời nếu cần.
 - Che CCCD trong hầu hết response UI.
 - Audit mọi hành động duyệt/từ chối KYC.
+- Audit snapshot tuyệt đối không chứa CCCD/hash, token, secret/password, dữ liệu
+  thẻ hoặc object key của tài liệu nhạy cảm. Chỉ truyền object có kiểu qua
+  `audit.api.AuditRecorder`, không ghép raw JSON.
+- Đọc audit bắt buộc `AUDIT_VIEW` theo `branchCode`. Không audit mọi list/detail
+  thông thường; audit các lần xem/tải tài liệu KYC, tài liệu hợp đồng và export
+  dữ liệu khi các endpoint đó được triển khai.
 - Không lưu CCCD đầy đủ. Dùng HMAC-SHA256 với `KYC_IDENTITY_PEPPER` cố định để
   phát hiện trùng; pepper là secret vĩnh viễn, không commit/log/rotate tùy tiện.
 - Nếu pepper bị lộ, CCCD 12 chữ số vẫn có thể bị brute-force, vì vậy phải quản lý

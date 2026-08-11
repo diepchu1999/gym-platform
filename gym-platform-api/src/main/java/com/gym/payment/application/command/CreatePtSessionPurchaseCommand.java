@@ -8,6 +8,7 @@ public record CreatePtSessionPurchaseCommand(
         String branchCode,
         String packagePlanCode,
         int quantity,
+        String couponCode,
         String idempotencyKey,
         String requestFingerprint,
         String keycloakUserId
@@ -22,6 +23,21 @@ public record CreatePtSessionPurchaseCommand(
             String idempotencyKey,
             String keycloakUserId
     ) {
+        return from(
+                memberCode, branchCode, packagePlanCode, quantity,
+                null, idempotencyKey, keycloakUserId
+        );
+    }
+
+    public static CreatePtSessionPurchaseCommand from(
+            String memberCode,
+            String branchCode,
+            String packagePlanCode,
+            Integer quantity,
+            String couponCode,
+            String idempotencyKey,
+            String keycloakUserId
+    ) {
         String normalizedMemberCode = Validations.requireText(memberCode, "memberCode");
         String normalizedBranchCode = Validations.requireText(branchCode, "branchCode");
         String normalizedPackagePlanCode = Validations.requireText(
@@ -29,6 +45,7 @@ public record CreatePtSessionPurchaseCommand(
                 "packagePlanCode"
         );
         int normalizedQuantity = Validations.requirePositive(quantity, "quantity");
+        String normalizedCouponCode = CouponCodes.normalizeOptional(couponCode);
         if (normalizedQuantity != 1) {
             throw DomainException.validation(
                     "quantity must be exactly 1 for PT-session purchases"
@@ -46,12 +63,14 @@ public record CreatePtSessionPurchaseCommand(
                 normalizedBranchCode,
                 normalizedPackagePlanCode,
                 normalizedQuantity,
+                normalizedCouponCode,
                 normalizedIdempotencyKey,
                 PackagePurchaseFingerprint.hash(
                         normalizedMemberCode,
                         normalizedBranchCode,
                         normalizedPackagePlanCode,
-                        normalizedQuantity
+                        normalizedQuantity,
+                        normalizedCouponCode
                 ),
                 Validations.requireText(keycloakUserId, "keycloakUserId")
         );

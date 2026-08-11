@@ -17,11 +17,14 @@ import com.gym.payment.domain.OrderType;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
+import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,6 +41,8 @@ class ClassPassPurchaseCommandService implements CreateClassPassPurchaseUseCase 
     private final PackagePlanDirectory packagePlanDirectory;
     private final BranchAuthorizationService authorizationService;
     private final OrderDetailAssembler assembler;
+    private final OrderCouponPricingService couponPricing;
+    private final Clock clock;
 
     ClassPassPurchaseCommandService(
             ReadCustomerOrderPort readCustomerOrderPort,
@@ -46,7 +51,9 @@ class ClassPassPurchaseCommandService implements CreateClassPassPurchaseUseCase 
             BranchDirectory branchDirectory,
             PackagePlanDirectory packagePlanDirectory,
             BranchAuthorizationService authorizationService,
-            OrderDetailAssembler assembler
+            OrderDetailAssembler assembler,
+            OrderCouponPricingService couponPricing,
+            Clock clock
     ) {
         this.readCustomerOrderPort = readCustomerOrderPort;
         this.writeCustomerOrderPort = writeCustomerOrderPort;
@@ -55,6 +62,8 @@ class ClassPassPurchaseCommandService implements CreateClassPassPurchaseUseCase 
         this.packagePlanDirectory = packagePlanDirectory;
         this.authorizationService = authorizationService;
         this.assembler = assembler;
+        this.couponPricing = couponPricing;
+        this.clock = clock;
     }
 
     @Override
@@ -64,7 +73,7 @@ class ClassPassPurchaseCommandService implements CreateClassPassPurchaseUseCase 
                 .orElseThrow(() -> DomainException.validation(
                         "branchCode not found: " + command.branchCode()
                 ));
-        authorizationService.requireBranchPermission(
+        StaffPrincipalRef principal = authorizationService.requireBranchPermission(
                 command.keycloakUserId(),
                 branch.code(),
                 SecurityPermission.PACKAGE_SELL
@@ -130,6 +139,11 @@ class ClassPassPurchaseCommandService implements CreateClassPassPurchaseUseCase 
         if (recalculatedTotal.compareTo(unitPrice) != 0) {
             throw DomainException.conflict("Order total does not match its item total");
         }
+        couponPricing.applyIfRequested(
+                command.couponCode(), member.id(), orderId, insertedOrder.get().code(),
+                branch.id(), OrderType.CLASS_PASS, recalculatedTotal,
+                packagePlan.currency(), principal, OffsetDateTime.now(clock)
+        );
         if (writeCustomerOrderPort.moveClassPassDraftToPendingPayment(
                 insertedOrder.get().code()
         ) == 0) {

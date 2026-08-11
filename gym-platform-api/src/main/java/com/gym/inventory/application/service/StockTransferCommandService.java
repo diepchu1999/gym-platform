@@ -1,5 +1,7 @@
 package com.gym.inventory.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchRef;
 import com.gym.inventory.application.command.CreateStockTransferCommand;
 import com.gym.inventory.application.command.StockTransferActionCommand;
@@ -38,6 +40,7 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
     private final StaffDirectory staffDirectory;
     private final InventoryAccess access;
     private final OutboxRecorder outboxRecorder;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     StockTransferCommandService(
@@ -49,6 +52,7 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
             StaffDirectory staffDirectory,
             InventoryAccess access,
             OutboxRecorder outboxRecorder,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readTransferPort = readTransferPort;
@@ -59,6 +63,7 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
         this.staffDirectory = staffDirectory;
         this.access = access;
         this.outboxRecorder = outboxRecorder;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -79,7 +84,11 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
                         source.actor().id()
                 )
         );
-        recordEvent(inserted.id(), inserted.code(), "StockTransferCreated", source.actor());
+        recordEvent(
+                inserted.id(), inserted.code(), "StockTransferCreated", null,
+                StockTransferStatus.DRAFT, source.branch().id(), product.sku(),
+                command.quantity(), source.actor()
+        );
         return reload(inserted.code());
     }
 
@@ -109,7 +118,9 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
                 )
         );
         recordEvent(
-                transfer.id(), transfer.code(), "StockTransferDispatched", source.actor()
+                transfer.id(), transfer.code(), "StockTransferDispatched", transfer.status(),
+                StockTransferStatus.IN_TRANSIT, transfer.fromBranchId(), transfer.productSku(),
+                transfer.quantity(), source.actor()
         );
         return reload(transfer.code());
     }
@@ -137,7 +148,9 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
                 destination.actor()
         ));
         recordEvent(
-                transfer.id(), transfer.code(), "StockTransferCompleted", destination.actor()
+                transfer.id(), transfer.code(), "StockTransferCompleted", transfer.status(),
+                StockTransferStatus.COMPLETED, transfer.toBranchId(), transfer.productSku(),
+                transfer.quantity(), destination.actor()
         );
         return reload(transfer.code());
     }
@@ -164,7 +177,9 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
             ));
         }
         recordEvent(
-                transfer.id(), transfer.code(), "StockTransferCancelled", source.actor()
+                transfer.id(), transfer.code(), "StockTransferCancelled", transfer.status(),
+                StockTransferStatus.CANCELLED, transfer.fromBranchId(), transfer.productSku(),
+                transfer.quantity(), source.actor()
         );
         return reload(transfer.code());
     }
@@ -298,9 +313,31 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
             long id,
             String code,
             String eventType,
+            StockTransferStatus previousStatus,
+            StockTransferStatus newStatus,
+            long auditBranchId,
+            String productSku,
+            int quantity,
             StaffPrincipalRef actor
     ) {
-        // TODO P8: mirror sensitive inventory actions into audit_log.
+        auditRecorder.record(AuditRecord.staffAction(
+                actor,
+                toAuditAction(eventType),
+                "STOCK_TRANSFER",
+                id,
+                code,
+                auditBranchId,
+                previousStatus == null ? null : new StockTransferAuditSnapshot(
+                        previousStatus,
+                        productSku,
+                        quantity
+                ),
+                new StockTransferAuditSnapshot(
+                        newStatus,
+                        productSku,
+                        quantity
+                )
+        ));
         outboxRecorder.record(
                 "stock_transfer",
                 id,
@@ -312,6 +349,23 @@ class StockTransferCommandService implements ManageStockTransferUseCase {
                         "occurredAt", OffsetDateTime.now(clock).toString()
                 )
         );
+    }
+
+    private static String toAuditAction(String eventType) {
+        return switch (eventType) {
+            case "StockTransferCreated" -> "STOCK_TRANSFER_CREATED";
+            case "StockTransferDispatched" -> "STOCK_TRANSFER_DISPATCHED";
+            case "StockTransferCompleted" -> "STOCK_TRANSFER_COMPLETED";
+            case "StockTransferCancelled" -> "STOCK_TRANSFER_CANCELLED";
+            default -> throw new IllegalArgumentException("Unsupported stock transfer event: " + eventType);
+        };
+    }
+
+    private record StockTransferAuditSnapshot(
+            StockTransferStatus status,
+            String productSku,
+            int quantity
+    ) {
     }
 
     private static DomainException concurrentlyModified(String code) {

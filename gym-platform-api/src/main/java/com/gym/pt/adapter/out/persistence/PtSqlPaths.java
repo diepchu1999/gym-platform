@@ -3,6 +3,7 @@ package com.gym.pt.adapter.out.persistence;
 final class PtSqlPaths {
     static final String FIND_TRAINER_BY_CODE = "sql/pt/find_trainer_by_code.sql";
     static final String FIND_TRAINER_BY_STAFF_ID = "sql/pt/find_trainer_by_staff_id.sql";
+    static final String FIND_TRAINERS_BY_IDS = "sql/pt/find_trainers_by_ids.sql";
     static final String SEARCH_TRAINERS = "sql/pt/search_trainers.sql";
     static final String FIND_TRAINER_TIER_BY_CODE =
             "sql/pt/find_trainer_tier_by_code.sql";

@@ -55,6 +55,12 @@ Rules:
 - Use signed URLs for temporary access if needed.
 - Mask CCCD in most UI responses.
 - Audit all KYC approval/rejection actions.
+- Audit snapshots must never contain CCCD/hash, tokens, secrets/passwords, card
+  data, or sensitive-document object keys. Pass typed objects through
+  `audit.api.AuditRecorder`; never assemble raw JSON.
+- Audit reads require branch-scoped `AUDIT_VIEW` for `branchCode`. Do not audit
+  ordinary list/detail reads; audit KYC-document and contract-document
+  view/download operations and data exports when those endpoints are built.
 
 ## QR Security
 

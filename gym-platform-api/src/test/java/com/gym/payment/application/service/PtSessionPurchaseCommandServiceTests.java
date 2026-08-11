@@ -24,6 +24,9 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -92,7 +95,9 @@ class PtSessionPurchaseCommandServiceTests {
                 plans,
                 tierDirectory,
                 authorization,
-                assembler
+                assembler,
+                mock(OrderCouponPricingService.class),
+                Clock.fixed(Instant.parse("2026-08-10T03:00:00Z"), ZoneOffset.UTC)
         );
         command = CreatePtSessionPurchaseCommand.from(
                 MEMBER.code(),

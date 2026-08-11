@@ -1,5 +1,6 @@
 package com.gym.inventory.application.service;
 
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchRef;
 import com.gym.inventory.application.command.CreateStockAdjustmentCommand;
 import com.gym.inventory.application.port.out.ReadProductPort;
@@ -70,6 +71,7 @@ class StockAdjustmentCommandServiceTests {
                 staff,
                 access,
                 outbox,
+                mock(AuditRecorder.class),
                 clock
         );
 

@@ -7,6 +7,8 @@ SELECT
     contract_id,
     coupon_id,
     status,
+    subtotal_amount,
+    discount_amount,
     total_amount,
     currency,
     idempotency_key,

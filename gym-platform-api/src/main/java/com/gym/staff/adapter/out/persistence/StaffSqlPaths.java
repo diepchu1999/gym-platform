@@ -10,6 +10,8 @@ final class StaffSqlPaths {
     static final String FIND_STAFF_REFS_BY_IDS = "sql/staff/find_staff_refs_by_ids.sql";
     static final String FIND_ACTIVE_ASSIGNED_BY_EMPLOYEE_CODE =
             "sql/staff/find_active_assigned_by_employee_code.sql";
+    static final String FIND_ACTIVE_BRANCH_STAFF_BY_EMPLOYEE_CODE =
+            "sql/staff/find_active_branch_staff_by_employee_code.sql";
     static final String INSERT_STAFF = "sql/staff/insert_staff.sql";
     static final String LINK_USER_ACCOUNT = "sql/staff/link_user_account.sql";
     static final String INSERT_ASSIGNMENT = "sql/staff/insert_assignment.sql";

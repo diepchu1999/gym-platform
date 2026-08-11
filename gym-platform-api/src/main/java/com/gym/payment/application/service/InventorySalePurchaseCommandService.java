@@ -18,10 +18,13 @@ import com.gym.payment.domain.OrderType;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
+import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 
 @Service
 class InventorySalePurchaseCommandService implements CreateInventorySaleUseCase {
@@ -32,6 +35,8 @@ class InventorySalePurchaseCommandService implements CreateInventorySaleUseCase 
     private final BranchDirectory branches;
     private final BranchAuthorizationService authorizationService;
     private final OrderDetailAssembler assembler;
+    private final OrderCouponPricingService couponPricing;
+    private final Clock clock;
 
     InventorySalePurchaseCommandService(
             ReadCustomerOrderPort readOrderPort,
@@ -40,7 +45,9 @@ class InventorySalePurchaseCommandService implements CreateInventorySaleUseCase 
             MemberDirectory members,
             BranchDirectory branches,
             BranchAuthorizationService authorizationService,
-            OrderDetailAssembler assembler
+            OrderDetailAssembler assembler,
+            OrderCouponPricingService couponPricing,
+            Clock clock
     ) {
         this.readOrderPort = readOrderPort;
         this.writeOrderPort = writeOrderPort;
@@ -49,6 +56,8 @@ class InventorySalePurchaseCommandService implements CreateInventorySaleUseCase 
         this.branches = branches;
         this.authorizationService = authorizationService;
         this.assembler = assembler;
+        this.couponPricing = couponPricing;
+        this.clock = clock;
     }
 
     @Override
@@ -58,7 +67,7 @@ class InventorySalePurchaseCommandService implements CreateInventorySaleUseCase 
                 .orElseThrow(() -> DomainException.validation(
                         "branchCode not found: " + command.branchCode()
                 ));
-        authorizationService.requireBranchPermission(
+        StaffPrincipalRef principal = authorizationService.requireBranchPermission(
                 command.keycloakUserId(),
                 branch.code(),
                 permission(command.saleType())
@@ -124,6 +133,11 @@ class InventorySalePurchaseCommandService implements CreateInventorySaleUseCase 
         if (total.compareTo(quote.totalAmount()) != 0) {
             throw DomainException.conflict("Sale order total does not match quoted items");
         }
+        couponPricing.applyIfRequested(
+                command.couponCode(), member.id(), orderId, inserted.get().code(),
+                branch.id(), orderType(command.saleType()), total,
+                quote.currency(), principal, OffsetDateTime.now(clock)
+        );
         if (writeOrderPort.moveInventorySaleDraftToPendingPayment(
                 inserted.get().code(), orderType(command.saleType())
         ) == 0) {

@@ -1,0 +1,112 @@
+{
+  "info": {
+    "name": "Gym Platform - Notification P8.E",
+    "description": "Durable notification queue read contracts. Load postman/fixtures/notification_e.sql before each run. P8.E intentionally has no enqueue or sender HTTP endpoint.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "BR-NOTIFICATION-FIXTURE" },
+    { "key": "memberCode", "value": "MEM-NOTIFICATION-FIXTURE" },
+    { "key": "notificationCode", "value": "NTF-P8E-FIXTURE" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(json.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Durable queue reads",
+      "item": [
+        {
+          "name": "Search pending notifications by branch and member",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('search returns the fixture as pending', () => { pm.response.to.have.status(200); pm.expect(body.data.items).to.have.lengthOf(1); const item = body.data.items[0]; pm.expect(item.code).to.eql(pm.collectionVariables.get('notificationCode')); pm.expect(item.branchCode).to.eql(pm.collectionVariables.get('branchCode')); pm.expect(item.memberCode).to.eql(pm.collectionVariables.get('memberCode')); pm.expect(item.status).to.eql('PENDING'); pm.expect(item.sentAt).to.eql(null); pm.expect(item.failedAt).to.eql(null); pm.expect(item.retryCount).to.eql(0); pm.expect(item).not.to.have.property('id'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/notifications?branchCode={{branchCode}}&memberCode={{memberCode}}&channel=SMS&status=PENDING&page=1&size=20"
+          }
+        },
+        {
+          "name": "Read pending notification detail",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const item = pm.response.json().data;",
+                  "pm.test('detail remains honest before a real sender exists', () => { pm.response.to.have.status(200); pm.expect(item.code).to.eql(pm.collectionVariables.get('notificationCode')); pm.expect(item.status).to.eql('PENDING'); pm.expect(item.sentAt).to.eql(null); pm.expect(item.failedAt).to.eql(null); pm.expect(item.lastError).to.eql(null); pm.expect(item.payload.bookingCode).to.eql('BKG-NOTIFICATION-FIXTURE'); pm.expect(item).not.to.have.property('id'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/notifications/{{notificationCode}}"
+          }
+        }
+      ]
+    }
+  ]
+}

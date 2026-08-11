@@ -2,100 +2,102 @@
 
 ## Purpose
 
-Manage leads, trial conversion, follow-up, booking no-show call workflow, support tickets, and retention.
+Manage branch-scoped sales leads, care work, member timelines, and support
+tickets. The module stores logical references to branch, member, and staff; it
+does not join or write another module's schema.
 
-## Actors
+## Actors and permissions
 
-- CSKH
-- Sales
-- Receptionist
-- Branch Manager
-- Marketing Staff
-- Super Admin
+| Permission | Roles |
+|---|---|
+| `CRM_VIEW` | Super Admin, Operation Manager, Branch Manager, Customer Care, Sales, Receptionist, Marketing Staff |
+| `CRM_LEAD_MANAGE` | Super Admin, Operation Manager, Branch Manager, Sales, Receptionist, Marketing Staff |
+| `CRM_CARE_MANAGE` | Super Admin, Operation Manager, Branch Manager, Customer Care, Receptionist |
+| `CRM_TICKET_CREATE` | Super Admin, Operation Manager, Branch Manager, Customer Care, Receptionist |
+| `CRM_TICKET_MANAGE` | Super Admin, Operation Manager, Branch Manager, Customer Care |
 
-## Lead Status
+Every read and write checks its permission for `branchCode`. Lead, care task,
+care note, and ticket snapshot `branch_id` so branch scope does not require a
+cross-schema query.
 
-- NEW
-- CONTACTED
-- INTERESTED
-- VISITED
-- TRIAL_REGISTERED
-- CONVERTED
-- LOST
+## Business codes
 
-## Ticket Status
+- Lead: `CRL-000001`.
+- Care task: `CCT-000001`.
+- Care note: `CCN-000001`.
+- Ticket: `CRT-000001`.
 
-- NEW
-- ASSIGNED
-- IN_PROGRESS
-- WAITING_CUSTOMER
-- RESOLVED
-- CLOSED
+The API accepts and returns business codes only; it never exposes primary keys.
 
-## Business Rules
+## Lead
 
-- Trial customers should be followed up during trial period.
-- Booking no-show creates CSKH task at booking start time when member has not checked in.
-- CSKH can hold slot up to 30 minutes after calling customer.
-- Customer care notes should be stored in member timeline.
-- Complaints and refund requests should be tracked as tickets.
+```text
+NEW -> CONTACTED -> INTERESTED -> VISITED -> TRIAL_REGISTERED -> CONVERTED
+  \------------- any unfinished stage may transition to LOST ------------/
+CONVERTED, LOST -> terminal
+```
 
-## Trial Follow-up Suggestion
+Each step has a dedicated action and a guarded SQL update for the current
+status. Conversion is allowed only from `TRIAL_REGISTERED`, requires an existing
+`memberCode` through `member.api`, and records `converted_member_id`. The guard
+`status='TRIAL_REGISTERED' AND converted_member_id IS NULL` prevents duplicate
+and concurrent conversion. Lead conversion is audited in the same transaction.
 
-- Day 1: Welcome and QR guide.
-- Day 3: Suggest trial group class.
-- Day 5: Offer package promotion.
-- Day 7: Expiry reminder and conversion call.
+## Care tasks and notes
 
-## Suggested Data Fields
+Task types are `TRIAL_FOLLOWUP`, `NO_SHOW_CALL`, `RENEWAL`,
+`COMPLAINT_FOLLOWUP`, and `WELCOME`.
 
-Lead:
-- id
-- full_name
-- phone
-- source
-- interested_branch_id
-- interested_service
-- status
-- assigned_to
-- next_follow_up_at
+A task must reference at least one member or lead, have an active assignee at
+the same branch, and have `due_at`.
 
-Care Task:
-- id
-- member_id
-- task_type
-- assigned_to
-- due_at
-- status
-- result
-- note
+```text
+OPEN -> IN_PROGRESS -> DONE
+OPEN/IN_PROGRESS -> CANCELLED
+DONE, CANCELLED -> terminal
+```
 
-Ticket:
-- id
-- member_id
-- branch_id
-- category
-- priority
-- status
-- assigned_to
-- description
-- resolution
+`DONE` requires a result. A care note belongs to the member timeline and
+snapshots the authenticated staff member as author; the client cannot supply an
+author.
 
-## API Suggestions
+`NO_SHOW_CALL` is currently created manually. TODO P9: the outbox relay consumes
+a booking `NO_SHOW` event and calls the CRM port to create the task. Booking must
+not import or call CRM directly.
 
-- `POST /leads`
-- `GET /leads`
-- `POST /leads/{id}/convert`
-- `POST /care-tasks`
-- `POST /care-tasks/{id}/complete`
-- `POST /tickets`
-- `POST /tickets/{id}/assign`
-- `POST /tickets/{id}/resolve`
+## Ticket
 
-## Tests
+```text
+NEW -> ASSIGNED -> IN_PROGRESS -> RESOLVED -> CLOSED
+IN_PROGRESS -> WAITING_CUSTOMER
+WAITING_CUSTOMER -> IN_PROGRESS or RESOLVED
+```
 
-- Create lead.
-- Convert lead to member.
-- Create no-show care task.
-- Complete care task with result.
-- Create and resolve ticket.
+Assignment accepts only an active `assigneeEmployeeCode` assigned to the same
+branch. Resolution requires resolution text; close accepts only `RESOLVED` and
+is audited in the same transaction. There is no general status setter API.
+
+## API
+
+Base path: `/api/v1/admin/crm`.
+
+- Leads: `POST/GET /leads`, `GET /leads/{code}`, and actions `contact`,
+  `mark-interested`, `mark-visited`, `mark-trial-registered`, `convert`,
+  `mark-lost`.
+- Care: `POST/GET /care-tasks`, `GET /care-tasks/{code}`, actions `start`,
+  `complete`, `cancel`; `POST/GET /care-notes`.
+- Tickets: `POST/GET /tickets`, `GET /tickets/{code}`, actions `assign`,
+  `start`, `wait-for-customer`, `resume`, `resolve`, `close`.
+
+Search uses `count(*) OVER()` and requires `branchCode`.
+
+## Critical tests
+
+- A lead cannot skip stages; `CONVERTED/LOST` are terminal; duplicate conversion
+  is rejected.
+- A task cannot move `OPEN -> DONE`; completed tasks cannot reopen.
+- A ticket cannot skip assignment/start, and close accepts only `RESOLVED`.
+- The assignee must be active and assigned to the same branch.
+- A user without branch permission receives `403`; search never returns another
+  branch's data.
+- Audit records exist for lead conversion and ticket closure.
