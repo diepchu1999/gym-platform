@@ -1,5 +1,8 @@
 UPDATE payment.customer_order customer_order
-SET total_amount = totals.total_amount
+SET subtotal_amount = totals.total_amount,
+    discount_amount = 0,
+    total_amount = totals.total_amount,
+    coupon_id = NULL
 FROM (
     SELECT order_id, SUM(line_amount) AS total_amount
     FROM payment.customer_order_item

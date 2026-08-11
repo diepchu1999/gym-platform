@@ -13,12 +13,14 @@ final class PackagePurchaseFingerprint {
             String memberCode,
             String branchCode,
             String packagePlanCode,
-            int quantity
+            int quantity,
+            String couponCode
     ) {
         String canonical = field("memberCode", memberCode)
                 + field("branchCode", branchCode)
                 + field("packagePlanCode", packagePlanCode)
-                + field("quantity", Integer.toString(quantity));
+                + field("quantity", Integer.toString(quantity))
+                + field("couponCode", CouponCodes.fingerprintValue(couponCode));
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(canonical.getBytes(StandardCharsets.UTF_8));

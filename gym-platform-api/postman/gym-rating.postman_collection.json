@@ -1,0 +1,174 @@
+{
+  "info": {
+    "name": "Gym Platform - Rating P8.B",
+    "description": "PT rating read contracts. Load postman/fixtures/rating_b.sql before each run. Rating submission intentionally has no staff-facing HTTP endpoint.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "kc",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "realm",
+      "value": "gym-platform"
+    },
+    {
+      "key": "clientId",
+      "value": "gym-dev-cli"
+    },
+    {
+      "key": "username",
+      "value": "superadmin"
+    },
+    {
+      "key": "password",
+      "value": "ChangeMe123!"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "branchCode",
+      "value": "BR-RATING-FIXTURE"
+    },
+    {
+      "key": "trainerCode",
+      "value": "PTR-RATING-FIXTURE"
+    }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(json.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{clientId}}"
+                },
+                {
+                  "key": "username",
+                  "value": "{{username}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}"
+                }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - PT rating privacy and audit",
+      "item": [
+        {
+          "name": "Read PT rating without author identity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('default view hides author structurally', () => { pm.response.to.have.status(200); pm.expect(body.data.items).to.have.lengthOf(1); const item = body.data.items[0]; pm.expect(item.bookingCode).to.eql('BKG-RATING-FIXTURE'); pm.expect(item.trainerCode).to.eql(pm.collectionVariables.get('trainerCode')); pm.expect(item).not.to.have.property('author'); pm.expect(item).not.to.have.property('authorMemberCode'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/ratings/pt?branchCode={{branchCode}}&trainerCode={{trainerCode}}&page=1&size=20"
+          }
+        },
+        {
+          "name": "Read PT rating with author identity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('manager-only view enriches author', () => { pm.response.to.have.status(200); pm.expect(body.data.items).to.have.lengthOf(1); pm.expect(body.data.items[0].author.memberCode).to.eql('MEM-RATING-FIXTURE'); pm.expect(body.data.items[0].author.fullName).to.eql('Rating Fixture Member'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/ratings/pt/with-authors?branchCode={{branchCode}}&trainerCode={{trainerCode}}&page=1&size=20"
+          }
+        },
+        {
+          "name": "Verify author identity access was audited",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('sensitive author read produced audit evidence', () => { pm.response.to.have.status(200); pm.expect(body.data.items.length).to.be.greaterThan(0); body.data.items.forEach(item => { pm.expect(item.action).to.eql('RATING_AUTHORS_VIEWED'); pm.expect(item.entityType).to.eql('PT_RATING_SEARCH'); pm.expect(item.branchCode).to.eql(pm.collectionVariables.get('branchCode')); }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/audit-logs?branchCode={{branchCode}}&action=RATING_AUTHORS_VIEWED&entityType=PT_RATING_SEARCH&page=1&size=20"
+          }
+        }
+      ]
+    }
+  ]
+}

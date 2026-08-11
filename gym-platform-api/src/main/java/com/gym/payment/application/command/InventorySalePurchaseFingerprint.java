@@ -16,12 +16,14 @@ final class InventorySalePurchaseFingerprint {
             String memberCode,
             String branchCode,
             InventorySaleType saleType,
-            List<CreateInventorySaleCommand.Item> items
+            List<CreateInventorySaleCommand.Item> items,
+            String couponCode
     ) {
         StringBuilder canonical = new StringBuilder()
                 .append(field("memberCode", memberCode))
                 .append(field("branchCode", branchCode))
-                .append(field("saleType", saleType.name()));
+                .append(field("saleType", saleType.name()))
+                .append(field("couponCode", CouponCodes.fingerprintValue(couponCode)));
         for (CreateInventorySaleCommand.Item item : items) {
             canonical.append(field("productSku", item.productSku()))
                     .append(field("quantity", Integer.toString(item.quantity())));

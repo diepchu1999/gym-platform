@@ -20,7 +20,7 @@ Microservices-ready data layout: **mỗi module 1 PostgreSQL schema**, **KHÔNG 
 | `checkin` | checkin_token, checkin_log |
 | `booking` | booking, booking_resource_slot, booking_hold, booking_event |
 | `groupclass` | class_type, class_session, class_pass, class_booking |
-| `pt` | trainer_profile, trainer_availability, pt_booking, pt_rating |
+| `pt` | trainer_profile, trainer_availability, pt_booking, trainer_tier, package_plan_tier, pt_session_pass |
 | `privateroom` | private_room, private_room_quota, private_room_quota_reservation, private_room_booking |
 | `massage` | massage_service, massage_room, massage_staff_availability, massage_weekly_usage, massage_booking |
 | `inventory` | product_partner, product, inventory_stock, stock_movement, product_batch, purchase_order, purchase_order_item, stock_transfer, stock_transfer_batch, stock_adjustment |
@@ -44,11 +44,11 @@ Pantry dùng chung schema `inventory`. `report` không có bảng (dùng view/pr
 
 Các "hub" được nhiều module tham chiếu bằng ID (khi tách service sẽ thành API/event):
 
-- **→ `member.member_profile`**: kyc(*), membership, contract, payment.customer_order, checkin(*), booking.booking, groupclass(class_pass/class_booking), pt.pt_rating, privateroom.private_room_quota, massage.massage_weekly_usage, equipment.maintenance_ticket(reported_by khi reporter_type=MEMBER), crm(*), rating.rating, promotion(coupon_redemption/referral), notification.notification_message.
+- **→ `member.member_profile`**: kyc(*), membership, contract, payment.customer_order, checkin(*), booking.booking, groupclass(class_pass/class_booking), pt.pt_session_pass, privateroom.private_room_quota, massage.massage_weekly_usage, equipment.maintenance_ticket(reported_by khi reporter_type=MEMBER), crm(*), rating.rating, promotion(coupon_redemption/referral), notification.notification_message.
 - **→ `branch.branch_branch`** / `branch.branch_room`: staff.staff_branch_assignment, member, contract, payment.customer_order, checkin.checkin_log, booking.booking, groupclass.class_session, pt.trainer*, privateroom.private_room, massage.massage_room/availability, inventory(stock/movement/po/transfer/adjust), equipment, crm.
 - **→ `staff.staff_staff`**: kyc(reviewed_by), groupclass.class_session(instructor), pt.trainer_profile, massage(availability/booking), inventory(movement/adjust created_by), equipment(reported_by khi STAFF/entered_by_staff_id/assigned_to/performed_by), crm(assigned_to/author).
 - **→ `identity`**: staff.staff_staff(user_account_id), staff_branch_assignment(role_id), member.member_profile(user_account_id).
-- **→ `booking.booking`**: groupclass.class_booking, pt(pt_booking/pt_rating), privateroom.private_room_booking, massage.massage_booking, crm.crm_care_task(related_booking), rating.rating.
+- **→ `booking.booking`**: groupclass.class_booking, pt.pt_booking, privateroom.private_room_booking, massage.massage_booking, crm.crm_care_task(related_booking), rating.rating.
 - **→ `payment.customer_order`**: finance.installment_application, groupclass.class_pass(source_order), privateroom.private_room_booking(payment_order_id), promotion.coupon_redemption.
 - **→ `contract.contract`**: membership.membership(contract_id), payment.customer_order(contract_id).
 - **→ `membership.package_plan`**: contract.contract(package_plan_id).

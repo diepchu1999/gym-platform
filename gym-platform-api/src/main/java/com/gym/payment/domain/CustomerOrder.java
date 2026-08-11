@@ -13,6 +13,8 @@ public final class CustomerOrder {
     private final Long contractId;
     private final Long couponId;
     private final OrderStatus status;
+    private final BigDecimal subtotalAmount;
+    private final BigDecimal discountAmount;
     private final BigDecimal totalAmount;
     private final String currency;
     private final String idempotencyKey;
@@ -29,6 +31,8 @@ public final class CustomerOrder {
             Long contractId,
             Long couponId,
             OrderStatus status,
+            BigDecimal subtotalAmount,
+            BigDecimal discountAmount,
             BigDecimal totalAmount,
             String currency,
             String idempotencyKey,
@@ -44,12 +48,52 @@ public final class CustomerOrder {
         this.contractId = contractId;
         this.couponId = couponId;
         this.status = Objects.requireNonNull(status, "status");
+        this.subtotalAmount = Objects.requireNonNull(subtotalAmount, "subtotalAmount");
+        this.discountAmount = Objects.requireNonNull(discountAmount, "discountAmount");
         this.totalAmount = Objects.requireNonNull(totalAmount, "totalAmount");
         this.currency = Objects.requireNonNull(currency, "currency");
         this.idempotencyKey = idempotencyKey;
         this.requestFingerprint = requestFingerprint;
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
         this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt");
+    }
+
+    public static CustomerOrder of(
+            long id,
+            String code,
+            Long memberId,
+            long branchId,
+            OrderType orderType,
+            Long contractId,
+            Long couponId,
+            OrderStatus status,
+            BigDecimal subtotalAmount,
+            BigDecimal discountAmount,
+            BigDecimal totalAmount,
+            String currency,
+            String idempotencyKey,
+            String requestFingerprint,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt
+    ) {
+        return new CustomerOrder(
+                id,
+                code,
+                memberId,
+                branchId,
+                orderType,
+                contractId,
+                couponId,
+                status,
+                subtotalAmount,
+                discountAmount,
+                totalAmount,
+                currency,
+                idempotencyKey,
+                requestFingerprint,
+                createdAt,
+                updatedAt
+        );
     }
 
     public static CustomerOrder of(
@@ -68,21 +112,10 @@ public final class CustomerOrder {
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt
     ) {
-        return new CustomerOrder(
-                id,
-                code,
-                memberId,
-                branchId,
-                orderType,
-                contractId,
-                couponId,
-                status,
-                totalAmount,
-                currency,
-                idempotencyKey,
-                requestFingerprint,
-                createdAt,
-                updatedAt
+        return of(
+                id, code, memberId, branchId, orderType, contractId, couponId, status,
+                totalAmount, BigDecimal.ZERO.setScale(totalAmount.scale()), totalAmount,
+                currency, idempotencyKey, requestFingerprint, createdAt, updatedAt
         );
     }
 
@@ -116,6 +149,14 @@ public final class CustomerOrder {
 
     public OrderStatus status() {
         return status;
+    }
+
+    public BigDecimal subtotalAmount() {
+        return subtotalAmount;
+    }
+
+    public BigDecimal discountAmount() {
+        return discountAmount;
     }
 
     public BigDecimal totalAmount() {

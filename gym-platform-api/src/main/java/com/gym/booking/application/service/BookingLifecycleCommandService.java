@@ -1,5 +1,7 @@
 package com.gym.booking.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.booking.api.BookingCancellationRef;
 import com.gym.booking.api.BookingOwnedActionRequest;
 import com.gym.booking.api.BookingOwnedCancellationRequest;
@@ -33,6 +35,8 @@ import com.gym.shared.error.DomainException;
 import com.gym.shared.validation.Enums;
 import com.gym.shared.validation.Validations;
 import com.gym.staff.api.StaffPrincipalRef;
+import com.gym.staff.api.StaffDirectory;
+import com.gym.staff.api.StaffRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +55,8 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
     private final BranchDirectory branchDirectory;
     private final BranchAuthorizationService authorizationService;
     private final OutboxRecorder outboxRecorder;
+    private final StaffDirectory staffDirectory;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     BookingLifecycleCommandService(
@@ -60,6 +66,8 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
             BranchDirectory branchDirectory,
             BranchAuthorizationService authorizationService,
             OutboxRecorder outboxRecorder,
+            StaffDirectory staffDirectory,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readBookingPort = readBookingPort;
@@ -68,6 +76,8 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
         this.branchDirectory = branchDirectory;
         this.authorizationService = authorizationService;
         this.outboxRecorder = outboxRecorder;
+        this.staffDirectory = staffDirectory;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -260,9 +270,14 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
                 request.cancellationOrigin()
         );
         String reason = requireCancellationReason(request.reason());
+        StaffRef actor = staffDirectory.findRefById(request.staffActorId())
+                .orElseThrow(() -> DomainException.notFound(
+                        "Staff actor not found: " + request.staffActorId()
+                ));
         BookingCancellationDetail detail = cancel(
                 booking,
-                request.staffActorId(),
+                actor.id(),
+                actor.employeeCode(),
                 origin,
                 reason
         );
@@ -290,6 +305,7 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
         return cancel(
                 authorized.booking(),
                 authorized.staff().id(),
+                authorized.staff().employeeCode(),
                 origin,
                 command.reason()
         );
@@ -298,6 +314,7 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
     private BookingCancellationDetail cancel(
             Booking booking,
             long staffActorId,
+            String staffActorCode,
             BookingCancellationOrigin origin,
             String reason
     ) {
@@ -324,7 +341,31 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
                 cancellationEventNote(origin, reason, restoration)
         );
         recordCancellationOutbox(booking, origin, reason, now, restoration);
-        // TODO(P8 audit): record staff cancellation as a sensitive audit action.
+        auditRecorder.record(AuditRecord.staffAction(
+                staffActorId,
+                staffActorCode,
+                "BOOKING_CANCELLED",
+                "BOOKING",
+                booking.id(),
+                booking.code(),
+                booking.branchId(),
+                new BookingCancellationSnapshot(
+                        booking.status(),
+                        null,
+                        false,
+                        false,
+                        false,
+                        false
+                ),
+                new BookingCancellationSnapshot(
+                        transitioned.status(),
+                        origin,
+                        reason != null,
+                        restoration.restorationEligible(),
+                        restoration.refundEligible(),
+                        restoration.quotaRestorationEligible()
+                )
+        ));
         return new BookingCancellationDetail(
                 transitioned.code(),
                 transitioned.status(),
@@ -511,5 +552,15 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
     }
 
     private record AuthorizedBooking(Booking booking, StaffPrincipalRef staff) {
+    }
+
+    private record BookingCancellationSnapshot(
+            BookingStatus status,
+            BookingCancellationOrigin origin,
+            boolean reasonProvided,
+            boolean restorationEligible,
+            boolean refundEligible,
+            boolean quotaRestorationEligible
+    ) {
     }
 }

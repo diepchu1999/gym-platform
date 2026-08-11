@@ -1,5 +1,7 @@
 package com.gym.inventory.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.inventory.application.command.CreateStockAdjustmentCommand;
 import com.gym.inventory.application.port.in.ManageStockAdjustmentUseCase;
 import com.gym.inventory.application.port.out.ReadProductPort;
@@ -28,6 +30,7 @@ class StockAdjustmentCommandService implements ManageStockAdjustmentUseCase {
     private final StaffDirectory staffDirectory;
     private final InventoryAccess access;
     private final OutboxRecorder outboxRecorder;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     StockAdjustmentCommandService(
@@ -38,6 +41,7 @@ class StockAdjustmentCommandService implements ManageStockAdjustmentUseCase {
             StaffDirectory staffDirectory,
             InventoryAccess access,
             OutboxRecorder outboxRecorder,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readProductPort = readProductPort;
@@ -47,6 +51,7 @@ class StockAdjustmentCommandService implements ManageStockAdjustmentUseCase {
         this.staffDirectory = staffDirectory;
         this.access = access;
         this.outboxRecorder = outboxRecorder;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -78,7 +83,15 @@ class StockAdjustmentCommandService implements ManageStockAdjustmentUseCase {
                         "Adjustment would make stock negative for product "
                                 + product.sku()
                 ));
-        recordEvent(inserted.id(), inserted.code(), managed.actor());
+        recordEvent(
+                inserted.id(),
+                inserted.code(),
+                managed.branch().id(),
+                product.sku(),
+                command.batchNo(),
+                command.quantityDelta(),
+                managed.actor()
+        );
         return reload(inserted.code(), managed);
     }
 
@@ -130,8 +143,30 @@ class StockAdjustmentCommandService implements ManageStockAdjustmentUseCase {
         return InventoryAssemblers.adjustment(source, managed.branch(), actor);
     }
 
-    private void recordEvent(long id, String code, StaffPrincipalRef actor) {
-        // TODO P8: mirror stock adjustments into audit_log.
+    private void recordEvent(
+            long id,
+            String code,
+            long branchId,
+            String productSku,
+            String batchNo,
+            int quantityDelta,
+            StaffPrincipalRef actor
+    ) {
+        auditRecorder.record(AuditRecord.staffAction(
+                actor,
+                "STOCK_ADJUSTMENT_CREATED",
+                "STOCK_ADJUSTMENT",
+                id,
+                code,
+                branchId,
+                null,
+                new StockAdjustmentAuditSnapshot(
+                        productSku,
+                        batchNo,
+                        quantityDelta,
+                        true
+                )
+        ));
         outboxRecorder.record(
                 "stock_adjustment",
                 id,
@@ -143,5 +178,13 @@ class StockAdjustmentCommandService implements ManageStockAdjustmentUseCase {
                         "occurredAt", OffsetDateTime.now(clock).toString()
                 )
         );
+    }
+
+    private record StockAdjustmentAuditSnapshot(
+            String productSku,
+            String batchNo,
+            int quantityDelta,
+            boolean reasonRecorded
+    ) {
     }
 }

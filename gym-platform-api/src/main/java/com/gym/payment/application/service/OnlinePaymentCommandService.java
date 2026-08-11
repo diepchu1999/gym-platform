@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.time.Clock;
+import java.time.OffsetDateTime;
 
 @Service
 class OnlinePaymentCommandService implements InitiateOnlinePaymentUseCase {
@@ -31,6 +33,8 @@ class OnlinePaymentCommandService implements InitiateOnlinePaymentUseCase {
     private final PaymentProviderSecurityPort providerSecurity;
     private final OrderPaymentPreparationService paymentPreparation;
     private final PaymentDetailAssembler assembler;
+    private final OrderCouponSettlementService couponSettlement;
+    private final Clock clock;
 
     OnlinePaymentCommandService(
             ReadCustomerOrderPort readCustomerOrderPort,
@@ -40,7 +44,9 @@ class OnlinePaymentCommandService implements InitiateOnlinePaymentUseCase {
             BranchAuthorizationService authorizationService,
             PaymentProviderSecurityPort providerSecurity,
             OrderPaymentPreparationService paymentPreparation,
-            PaymentDetailAssembler assembler
+            PaymentDetailAssembler assembler,
+            OrderCouponSettlementService couponSettlement,
+            Clock clock
     ) {
         this.readCustomerOrderPort = readCustomerOrderPort;
         this.readPaymentPort = readPaymentPort;
@@ -50,6 +56,8 @@ class OnlinePaymentCommandService implements InitiateOnlinePaymentUseCase {
         this.providerSecurity = providerSecurity;
         this.paymentPreparation = paymentPreparation;
         this.assembler = assembler;
+        this.couponSettlement = couponSettlement;
+        this.clock = clock;
     }
 
     @Override
@@ -76,6 +84,7 @@ class OnlinePaymentCommandService implements InitiateOnlinePaymentUseCase {
             return replay(existing.get(), command, order, branch);
         }
         paymentPreparation.prepare(order);
+        couponSettlement.requirePayableIfPresent(order, OffsetDateTime.now(clock));
 
         Optional<WritePaymentPort.InsertedPayment> inserted = writePaymentPort.insertPending(
                 new WritePaymentPort.NewPayment(

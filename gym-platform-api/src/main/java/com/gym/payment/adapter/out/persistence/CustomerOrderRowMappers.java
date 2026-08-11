@@ -19,6 +19,8 @@ final class CustomerOrderRowMappers {
             Rows.longOrNull(rs, "contract_id"),
             Rows.longOrNull(rs, "coupon_id"),
             OrderStatus.valueOf(Rows.string(rs, "status")),
+            Rows.bigDecimal(rs, "subtotal_amount"),
+            Rows.bigDecimal(rs, "discount_amount"),
             Rows.bigDecimal(rs, "total_amount"),
             Rows.string(rs, "currency"),
             Rows.string(rs, "idempotency_key"),

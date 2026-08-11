@@ -66,9 +66,11 @@ id · booking_id FK UNIQUE · trainer_id FK · duration_minutes INT NOT NULL DEF
 - **Trùng giờ PT (BR-023 pt-doc)**: 1 slot `('TRAINER', trainer_id, start, end)` trong `booking_resource_slot` ⇒ EXCLUDE chặn double-book.
 - Khung 06:00–22:00 + 90' validate ở application (so với `trainer_availability`).
 
-### `pt_rating`
-id · booking_id FK UNIQUE · member_id FK · trainer_id FK · rating SMALLINT CHECK (1..5) · comment TEXT · author_visible_to_trainer BOOLEAN NOT NULL DEFAULT false · created_at.
-- **BR-035**: PT không thấy tác giả (`author_visible_to_trainer=false`); manager xem qua quyền `RATING_VIEW_AUTHOR`.
+### PT Rating (chuyển sang P8.B)
+P8.B đã xoá `pt.pt_rating`; nguồn sự thật duy nhất là `rating.rating`. Rating PT
+bắt buộc tham chiếu booking đã hoàn thành, mỗi booking PT tối đa một rating và
+`author_visible_to_subject=false`. PT chỉ đọc điểm/nội dung của chính mình;
+manager xem tác giả qua endpoint riêng có `RATING_VIEW_AUTHOR` và lần đọc được audit.
 
 ---
 

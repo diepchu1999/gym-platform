@@ -132,7 +132,14 @@ PT Booking Detail:
   duration_minutes, price, completed_by_trainer_at, entitlement_restored_at
 
 PT Rating:
-- id, booking_id, member_id, trainer_id, rating, comment, visible_to_trainer, created_at
+- Dữ liệu nằm duy nhất ở `rating.rating`, không còn bảng `pt.pt_rating`.
+- `booking_id`, `subject_id` là trainer, `author_member_id`, `branch_id`, rating,
+  comment, `author_visible_to_subject=false`, created_at.
+- Chỉ booking đã hoàn thành, đúng member và đúng trainer mới đủ điều kiện rating.
+- PT được xem điểm/nội dung của chính mình nhưng không thấy tác giả theo BR-035;
+  manager dùng endpoint riêng có `RATING_VIEW_AUTHOR` và lần đọc danh tính được audit.
+- Chưa có HTTP submit rating cho staff. Đường submit chờ member authentication để
+  chính member phát biểu ý kiến của mình, không cho nhân viên nhập hộ.
 
 ## API hiện tại (P6.B1–B3)
 - `POST|PUT|GET /api/v1/admin/pt/tiers...`

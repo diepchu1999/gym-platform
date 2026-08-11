@@ -8,6 +8,7 @@ import com.gym.shared.api.PageResponse;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,6 +16,8 @@ public interface ReadPtPort {
     Optional<TrainerProfileSource> findTrainerByCode(String code);
 
     Optional<TrainerProfileSource> findTrainerByStaffId(long staffId);
+
+    List<TrainerProfileSource> findTrainersByIds(Collection<Long> trainerIds);
 
     Optional<TrainerTierSource> findTierByCode(String code);
 

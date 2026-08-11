@@ -1,5 +1,7 @@
 package com.gym.kyc.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.kyc.application.command.ApproveKycRequestCommand;
 import com.gym.kyc.application.command.RejectKycRequestCommand;
 import com.gym.kyc.application.command.RequestKycResubmissionCommand;
@@ -39,6 +41,7 @@ class KycRequestCommandService implements
     private final MemberLifecycle memberLifecycle;
     private final BranchAuthorizationService authorizationService;
     private final IdentityNumberHasher identityNumberHasher;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     KycRequestCommandService(
@@ -48,6 +51,7 @@ class KycRequestCommandService implements
             MemberLifecycle memberLifecycle,
             BranchAuthorizationService authorizationService,
             IdentityNumberHasher identityNumberHasher,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readKycRequestPort = readKycRequestPort;
@@ -56,6 +60,7 @@ class KycRequestCommandService implements
         this.memberLifecycle = memberLifecycle;
         this.authorizationService = authorizationService;
         this.identityNumberHasher = identityNumberHasher;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -153,6 +158,7 @@ class KycRequestCommandService implements
                 SecurityPermission.KYC_APPROVE
         );
 
+        OffsetDateTime reviewedAt = OffsetDateTime.now(clock);
         int updated;
         try {
             updated = writeKycRequestPort.updateReview(
@@ -160,7 +166,7 @@ class KycRequestCommandService implements
                     current.status(),
                     targetStatus,
                     reviewer.id(),
-                    OffsetDateTime.now(clock),
+                    reviewedAt,
                     rejectionReason
             );
         } catch (DataIntegrityViolationException exception) {
@@ -182,7 +188,16 @@ class KycRequestCommandService implements
             memberLifecycle.markKycApproved(current.memberId());
         }
 
-        // TODO(P8 audit): record KYC approve/reject/resubmit with reviewer and request code.
+        auditRecorder.record(AuditRecord.staffAction(
+                reviewer,
+                "KYC_REQUEST_REVIEWED",
+                "KYC_REQUEST",
+                current.id(),
+                current.requestCode(),
+                memberContext.homeBranch().id(),
+                new KycReviewSnapshot(current.status(), null, null, false),
+                new KycReviewSnapshot(targetStatus, reviewer.employeeCode(), reviewedAt, rejectionReason != null)
+        ));
         return toDetail(reload(requestCode), memberContext);
     }
 
@@ -205,5 +220,13 @@ class KycRequestCommandService implements
     private static String mask(String normalizedIdentityNumber) {
         return "********"
                 + normalizedIdentityNumber.substring(normalizedIdentityNumber.length() - 4);
+    }
+
+    private record KycReviewSnapshot(
+            KycRequestStatus status,
+            String reviewerEmployeeCode,
+            OffsetDateTime reviewedAt,
+            boolean reasonProvided
+    ) {
     }
 }

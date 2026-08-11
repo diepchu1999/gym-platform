@@ -1,5 +1,7 @@
 package com.gym.kyc.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.kyc.application.command.ApproveStudentVerificationCommand;
 import com.gym.kyc.application.command.RejectStudentVerificationCommand;
 import com.gym.kyc.application.command.SubmitStudentVerificationCommand;
@@ -34,6 +36,7 @@ class StudentVerificationCommandService implements
     private final KycMemberResolver memberResolver;
     private final MemberLifecycle memberLifecycle;
     private final BranchAuthorizationService authorizationService;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     StudentVerificationCommandService(
@@ -42,6 +45,7 @@ class StudentVerificationCommandService implements
             KycMemberResolver memberResolver,
             MemberLifecycle memberLifecycle,
             BranchAuthorizationService authorizationService,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readStudentVerificationPort = readStudentVerificationPort;
@@ -49,6 +53,7 @@ class StudentVerificationCommandService implements
         this.memberResolver = memberResolver;
         this.memberLifecycle = memberLifecycle;
         this.authorizationService = authorizationService;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -102,9 +107,10 @@ class StudentVerificationCommandService implements
         updateReview(
                 current,
                 StudentVerificationStatus.APPROVED,
-                reviewer.id(),
+                reviewer,
                 reviewedAt,
-                expiredAt
+                expiredAt,
+                memberContext.homeBranch().id()
         );
         memberLifecycle.markStudentVerified(current.memberId());
         return toDetail(reload(current.verificationCode()), memberContext);
@@ -121,9 +127,10 @@ class StudentVerificationCommandService implements
         updateReview(
                 current,
                 StudentVerificationStatus.REJECTED,
-                reviewer.id(),
+                reviewer,
                 OffsetDateTime.now(clock),
-                null
+                null,
+                memberContext.homeBranch().id()
         );
         return toDetail(reload(current.verificationCode()), memberContext);
     }
@@ -142,15 +149,16 @@ class StudentVerificationCommandService implements
     private void updateReview(
             StudentVerification current,
             StudentVerificationStatus targetStatus,
-            long reviewedBy,
+            StaffPrincipalRef reviewer,
             OffsetDateTime reviewedAt,
-            OffsetDateTime expiredAt
+            OffsetDateTime expiredAt,
+            long branchId
     ) {
         int updated = writeStudentVerificationPort.updateReview(
                 current.verificationCode(),
                 current.status(),
                 targetStatus,
-                reviewedBy,
+                reviewer.id(),
                 reviewedAt,
                 expiredAt
         );
@@ -160,7 +168,21 @@ class StudentVerificationCommandService implements
                             + current.verificationCode()
             );
         }
-        // TODO(P8 audit): record student verification approve/reject.
+        auditRecorder.record(AuditRecord.staffAction(
+                reviewer,
+                "STUDENT_VERIFICATION_REVIEWED",
+                "STUDENT_VERIFICATION",
+                current.id(),
+                current.verificationCode(),
+                branchId,
+                new StudentReviewSnapshot(current.status(), current.expiredAt(), null, null),
+                new StudentReviewSnapshot(
+                        targetStatus,
+                        expiredAt,
+                        reviewer.employeeCode(),
+                        reviewedAt
+                )
+        ));
     }
 
     private StudentVerification reload(String verificationCode) {
@@ -191,5 +213,13 @@ class StudentVerificationCommandService implements
                 memberContext.member().code(),
                 memberContext.homeBranch().code()
         );
+    }
+
+    private record StudentReviewSnapshot(
+            StudentVerificationStatus status,
+            OffsetDateTime expiredAt,
+            String reviewerEmployeeCode,
+            OffsetDateTime reviewedAt
+    ) {
     }
 }

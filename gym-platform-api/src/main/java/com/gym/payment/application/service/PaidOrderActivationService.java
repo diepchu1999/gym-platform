@@ -18,6 +18,7 @@ class PaidOrderActivationService {
     private final PaidPrivateRoomActivationService privateRoomActivation;
     private final PaidMassageActivationService massageActivation;
     private final PaidInventorySaleActivationService inventorySaleActivation;
+    private final OrderCouponSettlementService couponSettlement;
 
     PaidOrderActivationService(
             PaidPackageActivationService packageActivation,
@@ -25,7 +26,8 @@ class PaidOrderActivationService {
             PaidPtSessionActivationService ptSessionActivation,
             PaidPrivateRoomActivationService privateRoomActivation,
             PaidMassageActivationService massageActivation,
-            PaidInventorySaleActivationService inventorySaleActivation
+            PaidInventorySaleActivationService inventorySaleActivation,
+            OrderCouponSettlementService couponSettlement
     ) {
         this.packageActivation = packageActivation;
         this.classPassActivation = classPassActivation;
@@ -33,6 +35,7 @@ class PaidOrderActivationService {
         this.privateRoomActivation = privateRoomActivation;
         this.massageActivation = massageActivation;
         this.inventorySaleActivation = inventorySaleActivation;
+        this.couponSettlement = couponSettlement;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -46,6 +49,7 @@ class PaidOrderActivationService {
         if (prepared.orderType() != order.orderType()) {
             throw DomainException.conflict("Prepared payment does not match order type");
         }
+        couponSettlement.consumeIfPresent(order, activatedAt);
         return switch (prepared) {
             case PreparedPackagePayment packagePayment -> packageActivation.activate(
                     order,

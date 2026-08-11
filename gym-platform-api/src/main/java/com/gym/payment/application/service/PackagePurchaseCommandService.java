@@ -1,5 +1,7 @@
 package com.gym.payment.application.service;
 
+import com.gym.audit.api.AuditRecord;
+import com.gym.audit.api.AuditRecorder;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.contract.api.ContractProvisioning;
@@ -16,10 +18,12 @@ import com.gym.payment.application.port.out.WriteCustomerOrderPort;
 import com.gym.payment.application.view.OrderDetail;
 import com.gym.payment.domain.CustomerOrder;
 import com.gym.payment.domain.OrderItemType;
+import com.gym.payment.domain.OrderStatus;
 import com.gym.payment.domain.OrderType;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.error.DomainException;
+import com.gym.staff.api.StaffPrincipalRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,6 +56,8 @@ class PackagePurchaseCommandService implements CreatePackagePurchaseUseCase {
     private final ContractProvisioning contractProvisioning;
     private final BranchAuthorizationService authorizationService;
     private final OrderDetailAssembler assembler;
+    private final OrderCouponPricingService couponPricing;
+    private final AuditRecorder auditRecorder;
     private final Clock clock;
 
     PackagePurchaseCommandService(
@@ -64,6 +70,8 @@ class PackagePurchaseCommandService implements CreatePackagePurchaseUseCase {
             ContractProvisioning contractProvisioning,
             BranchAuthorizationService authorizationService,
             OrderDetailAssembler assembler,
+            OrderCouponPricingService couponPricing,
+            AuditRecorder auditRecorder,
             Clock clock
     ) {
         this.readCustomerOrderPort = readCustomerOrderPort;
@@ -75,6 +83,8 @@ class PackagePurchaseCommandService implements CreatePackagePurchaseUseCase {
         this.contractProvisioning = contractProvisioning;
         this.authorizationService = authorizationService;
         this.assembler = assembler;
+        this.couponPricing = couponPricing;
+        this.auditRecorder = auditRecorder;
         this.clock = clock;
     }
 
@@ -85,7 +95,7 @@ class PackagePurchaseCommandService implements CreatePackagePurchaseUseCase {
                 .orElseThrow(() -> DomainException.validation(
                         "branchCode not found: " + command.branchCode()
                 ));
-        authorizationService.requireBranchPermission(
+        StaffPrincipalRef principal = authorizationService.requireBranchPermission(
                 command.keycloakUserId(),
                 branch.code(),
                 SecurityPermission.PACKAGE_SELL
@@ -158,15 +168,28 @@ class PackagePurchaseCommandService implements CreatePackagePurchaseUseCase {
             throw DomainException.conflict("Order total does not match its item total");
         }
 
+        BigDecimal payableTotal = couponPricing.applyIfRequested(
+                command.couponCode(),
+                member.id(),
+                orderId,
+                insertedOrder.get().code(),
+                branch.id(),
+                OrderType.PACKAGE,
+                recalculatedTotal,
+                packagePlan.currency(),
+                principal,
+                OffsetDateTime.now(clock)
+        );
+
         ContractRef contract = contractProvisioning.createPendingSignatureForPackagePurchase(
                 member.id(),
                 packagePlan.id(),
                 branch.id(),
-                recalculatedTotal,
+                payableTotal,
                 packagePlan.currency()
         );
         if (!contract.currency().equals(packagePlan.currency())
-                || contract.totalAmount().compareTo(recalculatedTotal) != 0) {
+                || contract.totalAmount().compareTo(payableTotal) != 0) {
             throw DomainException.conflict("Contract amount or currency does not match the order");
         }
         if (writeCustomerOrderPort.attachContract(orderId, contract.id()) == 0) {
@@ -182,7 +205,24 @@ class PackagePurchaseCommandService implements CreatePackagePurchaseUseCase {
                 .orElseThrow(() -> DomainException.notFound(
                         "Order could not be reloaded after creation: " + orderId
                 ));
-        // TODO(P8 audit): record the staff principal that created the package sale.
+        auditRecorder.record(AuditRecord.staffAction(
+                principal,
+                "PACKAGE_SALE_CREATED",
+                "CUSTOMER_ORDER",
+                created.id(),
+                created.code(),
+                branch.id(),
+                null,
+                new PackageSaleSnapshot(
+                        created.status(),
+                        command.memberCode(),
+                        command.packagePlanCode(),
+                        command.quantity(),
+                        created.totalAmount(),
+                        created.currency(),
+                        contract.code()
+                )
+        ));
         return assembler.toDetail(
                 created,
                 readCustomerOrderPort.listItems(orderId),
@@ -252,5 +292,16 @@ class PackagePurchaseCommandService implements CreatePackagePurchaseUseCase {
         if (currency == null || !currency.matches("^[A-Z]{3}$")) {
             throw DomainException.validation("Package plan currency is invalid");
         }
+    }
+
+    private record PackageSaleSnapshot(
+            OrderStatus status,
+            String memberCode,
+            String packagePlanCode,
+            int quantity,
+            BigDecimal totalAmount,
+            String currency,
+            String contractCode
+    ) {
     }
 }

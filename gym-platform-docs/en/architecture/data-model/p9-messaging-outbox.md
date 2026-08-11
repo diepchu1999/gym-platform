@@ -24,8 +24,15 @@ Sources: ADR-0007 (Outbox now / Kafka later), `solution-architecture.md` §7.
 
 - **Core rule**: write `outbox_event` in the **same transaction** as the business change (no event without commit).
 - Indexes: `(status, occurred_at)` for relay polling; `(aggregate_type, aggregate_id)`.
-- **Now**: an in-process dispatcher may read PENDING for in-monolith handlers (e.g. create `notification_message`).
-- **Later**: an Outbox Relay (polling → Debezium CDC) publishes to Kafka and sets `PUBLISHED`.
+- **Current state (through P8)**: business modules only record outbox events;
+  there is no dispatcher, relay, or notification sender. Business modules do
+  not call Notification directly.
+- **P9**: owns the outbox relay. The initial polling implementation reads
+  `PENDING`, calls `notification.api.NotificationRecorder` to create queue
+  messages, and sets `PUBLISHED` only after successful handling. P8 Notification
+  requires no redesign.
+- **Later**: the relay transport may move to Debezium CDC + Kafka; consumers
+  remain idempotent.
 
 ## `processed_event` (consumer idempotency — once Kafka exists)
 id · consumer_name VARCHAR(60) NOT NULL · event_id UUID NOT NULL · processed_at timestamptz NOT NULL DEFAULT now().

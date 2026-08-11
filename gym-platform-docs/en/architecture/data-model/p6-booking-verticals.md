@@ -64,9 +64,11 @@ id · booking_id BIGINT UNIQUE (logical→booking) · trainer_id FK trainer_prof
 - **PT overlap**: one slot `('TRAINER', trainer_id, start, end)` in `booking_resource_slot` ⇒ EXCLUDE blocks double-book.
 - 06:00–22:00 + 90' validated in the application (vs `trainer_availability`).
 
-### `pt_rating`
-id · booking_id UNIQUE (logical→booking) · member_id (logical→member) · trainer_id FK trainer_profile (intra) · rating SMALLINT CHECK (1..5) · comment · author_visible_to_trainer BOOLEAN DEFAULT false · created_at.
-- **BR-035**: PT cannot see the author (`author_visible_to_trainer=false`); manager via `RATING_VIEW_AUTHOR`.
+### PT Rating (moved to P8.B)
+P8.B drops `pt.pt_rating`; `rating.rating` is the single source of truth. A PT
+rating requires a completed booking, each PT booking has at most one rating, and
+`author_visible_to_subject=false`. Trainers read only their own score/content;
+managers use the separate `RATING_VIEW_AUTHOR` endpoint and that access is audited.
 
 ---
 

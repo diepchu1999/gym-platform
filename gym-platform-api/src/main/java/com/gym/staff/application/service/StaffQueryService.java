@@ -83,6 +83,18 @@ class StaffQueryService implements SearchStaffUseCase, GetStaffUseCase, StaffDir
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<StaffRef> findActiveAssignedByEmployeeCode(
+            String employeeCode,
+            long branchId
+    ) {
+        return readStaffPort.findActiveAssignedByEmployeeCode(
+                Validations.requireText(employeeCode, "employeeCode"),
+                branchId
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<StaffPrincipalRef> findPrincipalByUserAccountId(long userAccountId) {
         return readStaffPort.getByUserAccountId(userAccountId)
                 .map(staff -> new StaffPrincipalRef(

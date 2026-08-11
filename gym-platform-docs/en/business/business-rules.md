@@ -151,6 +151,10 @@ BR-051: Pantry food/drink items should support expiry date and batch/lot trackin
 
 BR-064: For batch-tracked products, the system must not sell, transfer, or issue stock from a batch whose expiry date is earlier than the transaction date, determined in the Asia/Ho_Chi_Minh time zone. A batch without an expiry date is treated as having no expiry and is not blocked by this rule. This rule does not apply to stock adjustments that write off expired goods: staff must still be able to remove expired stock with a recorded reason.
 
+## Promotion
+
+BR-065: When a coupon is applied to an unpaid order, the system reserves one coupon usage for up to 30 minutes. If the reservation expires or the order is cancelled before payment, the usage is released and may be used again, and that order can no longer be paid at the discounted price; the customer must create a new order or reapply the coupon if usages remain. Once the order has been paid, the usage is considered consumed and is not restored after either a full or partial refund. The 30-minute limit applies only to the coupon reservation; it does not expire the order or change the order lifecycle.
+
 ## Equipment
 
 BR-052: Equipment is tracked by branch, area/room, status, quantity or asset code, and maintenance history.

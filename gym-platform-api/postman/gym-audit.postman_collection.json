@@ -1,0 +1,126 @@
+{
+  "info": {
+    "name": "Gym Platform - P8.A Audit",
+    "description": "Branch-scoped audit search after running sensitive actions from the KYC, payment, booking, or inventory collections.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(json.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Search",
+      "item": [
+        {
+          "name": "Search audit log by branch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('audit search is paged and exposes no PK', () => { pm.response.to.have.status(200); pm.expect(body.data.items).to.be.an('array'); body.data.items.forEach(item => { pm.expect(item).not.to.have.property('id'); pm.expect(item.branchCode).to.eql(pm.collectionVariables.get('branchCode')); }); });",
+                  "pm.test('snapshots contain no known sensitive fields', () => { const text = JSON.stringify(body.data.items).toLowerCase(); ['identityhash','identity_number','accesstoken','refreshtoken','cardnumber','frontimagekey','backimagekey'].forEach(field => pm.expect(text).not.to.include(field)); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/audit-logs?branchCode={{branchCode}}&page=1&size=20"
+          }
+        },
+        {
+          "name": "Filter inventory audit actions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('entity filter is enforced', () => { pm.response.to.have.status(200); body.data.items.forEach(item => pm.expect(item.entityType).to.eql('STOCK_ADJUSTMENT')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/audit-logs?branchCode={{branchCode}}&entityType=STOCK_ADJUSTMENT&page=1&size=20"
+          }
+        },
+        {
+          "name": "Filter KYC audit actions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('KYC audit exposes status only, not identity data', () => { pm.response.to.have.status(200); body.data.items.forEach(item => { pm.expect(item.action).to.eql('KYC_REQUEST_REVIEWED'); pm.expect(JSON.stringify(item).toLowerCase()).not.to.include('cccd'); }); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/audit-logs?branchCode={{branchCode}}&action=KYC_REQUEST_REVIEWED&page=1&size=20"
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "superadmin" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "BR-TEST" }
+  ]
+}

@@ -77,7 +77,7 @@ erDiagram
 ## `order` + `order_item`
 > Table named `customer_order` / `customer_order_item` (`order` is a SQL keyword).
 
-**customer_order**: id · order_code UNIQUE · member_id (logical→member) · branch_id (logical→branch) · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id (logical→contract) · coupon_id (logical→promotion.coupon) · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · total_amount NUMERIC(14,2) · currency · idempotency_key NULL · request_fingerprint NULL · created_at/updated_at.
+**customer_order**: id · order_code UNIQUE · member_id (logical→member) · branch_id (logical→branch) · order_type CHECK IN ('PACKAGE','POS_PRODUCT','PANTRY','CLASS_PASS','PT_SESSION','MASSAGE','PRIVATE_ROOM','BOOKING_EXTRA') · contract_id (logical→contract) · coupon_id (logical→promotion.coupon) · status CHECK IN ('DRAFT','PENDING_PAYMENT','PAID','CANCELLED','REFUNDED','PARTIALLY_REFUNDED') · subtotal_amount NUMERIC(14,2) · discount_amount NUMERIC(14,2) · total_amount NUMERIC(14,2), CHECK total = subtotal - discount · currency · idempotency_key NULL · request_fingerprint NULL · created_at/updated_at.
 
 **customer_order_item**: id · order_id FK customer_order (intra) · item_type CHECK IN ('PACKAGE','PRODUCT','PANTRY','SESSION') · ref_id BIGINT · description · quantity INT CHECK(>0) · unit_price · line_amount · created_at. (POS multi-line — P7 reuses order/order_item.)
 

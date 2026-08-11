@@ -1,5 +1,6 @@
 package com.gym.booking.application.service;
 
+import com.gym.audit.api.AuditRecorder;
 import com.gym.booking.api.BookingCancellationRef;
 import com.gym.booking.api.BookingOwnedActionRequest;
 import com.gym.booking.api.BookingOwnedCancellationRequest;
@@ -16,6 +17,8 @@ import com.gym.branch.api.BranchDirectory;
 import com.gym.messaging.api.OutboxRecorder;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.shared.error.DomainException;
+import com.gym.staff.api.StaffDirectory;
+import com.gym.staff.api.StaffRef;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -70,6 +73,10 @@ class BookingOwnedLifecycleTests {
         BranchDirectory branchDirectory = mock(BranchDirectory.class);
         authorizationService = mock(BranchAuthorizationService.class);
         OutboxRecorder outboxRecorder = mock(OutboxRecorder.class);
+        StaffDirectory staffDirectory = mock(StaffDirectory.class);
+        when(staffDirectory.findRefById(9L)).thenReturn(Optional.of(
+                new StaffRef(9L, "STF-009", "Staff Actor")
+        ));
         service = new BookingLifecycleCommandService(
                 readPort,
                 lifecyclePort,
@@ -77,6 +84,8 @@ class BookingOwnedLifecycleTests {
                 branchDirectory,
                 authorizationService,
                 outboxRecorder,
+                staffDirectory,
+                mock(AuditRecorder.class),
                 CLOCK
         );
         when(readPort.findByCode(BOOKING.code())).thenReturn(Optional.of(BOOKING));

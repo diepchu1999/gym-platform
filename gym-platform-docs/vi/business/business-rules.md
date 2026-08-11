@@ -152,6 +152,10 @@ BR-051: Đồ ăn/uống pantry nên hỗ trợ hạn dùng và theo dõi batch/
 
 BR-064: Với sản phẩm theo dõi theo lô, hệ thống không được bán, chuyển kho hay cấp phát từ lô có ngày hết hạn trước ngày giao dịch, xác định theo múi giờ Asia/Ho_Chi_Minh. Lô không khai báo ngày hết hạn được xem là không có hạn sử dụng và không bị chặn bởi quy tắc này. Quy tắc này không áp dụng cho thao tác điều chỉnh tồn kho nhằm huỷ bỏ hàng hết hạn: nhân viên vẫn phải xuất được hàng hết hạn ra khỏi tồn kho kèm lý do.
 
+## Khuyến mãi
+
+BR-065: Khi mã khuyến mãi được áp dụng cho một đơn chưa thanh toán, hệ thống giữ một lượt sử dụng mã trong tối đa 30 phút. Nếu lượt giữ hết hạn hoặc đơn bị huỷ trước khi thanh toán, lượt sử dụng được giải phóng để có thể dùng lại, và đơn đó không còn được thanh toán theo mức giá đã giảm; khách phải tạo đơn mới hoặc áp lại mã nếu mã còn lượt. Sau khi đơn đã thanh toán, lượt sử dụng được xem là đã tiêu thụ và không được hoàn lại khi đơn được hoàn tiền toàn phần hoặc một phần. Thời hạn 30 phút chỉ áp dụng cho lượt giữ mã, không làm đơn hàng hết hạn hoặc thay đổi vòng đời của đơn.
+
 ## Thiết bị
 
 BR-052: Thiết bị được theo dõi theo chi nhánh, khu vực/phòng, trạng thái, số lượng hoặc mã tài sản, và lịch sử bảo trì.

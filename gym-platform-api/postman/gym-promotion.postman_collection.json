@@ -1,0 +1,394 @@
+{
+  "info": {
+    "name": "Gym Platform - Promotion P8.C",
+    "description": "Coupon catalog, price snapshot, BR-065 settlement, usage-limit race, and per-member limit. Load postman/fixtures/promotion_c.sql before each full run.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "BR-PROMO" },
+    { "key": "memberA", "value": "MEM-PROMO-A" },
+    { "key": "memberB", "value": "MEM-PROMO-B" },
+    { "key": "planCode", "value": "PP-PROMO-MONTHLY" },
+    { "key": "validOrderCode", "value": "" },
+    { "key": "validContractCode", "value": "" },
+    { "key": "expiredOrderCode", "value": "" },
+    { "key": "expiredContractCode", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(body.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Coupon catalog",
+      "item": [
+        {
+          "name": "Create 20 percent coupon for valid payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('valid coupon created', () => { pm.response.to.have.status(200); pm.expect(data.code).to.eql('CP-P8-VALID'); pm.expect(data.usedCount).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"CP-P8-VALID\",\n  \"name\": \"P8 valid payment 20 percent\",\n  \"discountType\": \"PERCENT\",\n  \"discountValue\": 20,\n  \"appliesTo\": \"PACKAGE\",\n  \"studentDiscount\": false,\n  \"usageLimit\": 10,\n  \"perMemberLimit\": 1,\n  \"authorizationBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/coupons"
+          }
+        },
+        {
+          "name": "Create coupon for expired-reservation test",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"CP-P8-EXPIRED\",\n  \"name\": \"P8 expired reservation\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 100000,\n  \"appliesTo\": \"PACKAGE\",\n  \"studentDiscount\": false,\n  \"usageLimit\": 10,\n  \"perMemberLimit\": 1,\n  \"authorizationBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/coupons"
+          }
+        },
+        {
+          "name": "Create coupon with one global usage",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"CP-P8-RACE\",\n  \"name\": \"P8 last usage race\",\n  \"discountType\": \"PERCENT\",\n  \"discountValue\": 10,\n  \"appliesTo\": \"PACKAGE\",\n  \"studentDiscount\": false,\n  \"usageLimit\": 1,\n  \"perMemberLimit\": 1,\n  \"authorizationBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/coupons"
+          }
+        },
+        {
+          "name": "Create coupon with per-member limit one",
+          "request": {
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/json" } ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"CP-P8-MEMBER\",\n  \"name\": \"P8 per-member limit\",\n  \"discountType\": \"PERCENT\",\n  \"discountValue\": 5,\n  \"appliesTo\": \"PACKAGE\",\n  \"studentDiscount\": false,\n  \"usageLimit\": 10,\n  \"perMemberLimit\": 1,\n  \"authorizationBranchCode\": \"{{branchCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/coupons"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Valid discounted payment",
+      "item": [
+        {
+          "name": "Create package order with coupon",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('server snapshots discounted price', () => { pm.response.to.have.status(200); pm.expect(data.couponCode).to.eql('CP-P8-VALID'); pm.expect(Number(data.subtotalAmount)).to.eql(1000000); pm.expect(Number(data.discountAmount)).to.eql(200000); pm.expect(Number(data.totalAmount)).to.eql(800000); });",
+                  "pm.collectionVariables.set('validOrderCode', data.orderCode);",
+                  "pm.collectionVariables.set('validContractCode', data.contractCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p8-c-valid-order" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberA}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"quantity\": 1,\n  \"couponCode\": \"CP-P8-VALID\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Sign discounted contract",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/contracts/{{validContractCode}}/sign"
+          }
+        },
+        {
+          "name": "Pay while reservation is active",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('active reservation can be consumed', () => { pm.response.to.have.status(200); pm.expect(data.paymentStatus).to.eql('PAID'); pm.expect(Number(data.amount)).to.eql(800000); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p8-c-valid-payment" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentMethod\": \"COUNTER_CARD\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{validOrderCode}}/payments/counter"
+          }
+        },
+        {
+          "name": "Consumed coupon increments used count",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('coupon usage consumed once', () => { pm.response.to.have.status(200); pm.expect(data.usedCount).to.eql(1); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/coupons/CP-P8-VALID?authorizationBranchCode={{branchCode}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - BR-065 expired reservation",
+      "item": [
+        {
+          "name": "Create order whose coupon hold will expire",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('discounted order created', () => { pm.response.to.have.status(200); pm.expect(Number(data.totalAmount)).to.eql(900000); });",
+                  "pm.collectionVariables.set('expiredOrderCode', data.orderCode);",
+                  "pm.collectionVariables.set('expiredContractCode', data.contractCode);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p8-c-expired-order" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberB}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"quantity\": 1,\n  \"couponCode\": \"CP-P8-EXPIRED\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Sign order before payment attempt",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/admin/contracts/{{expiredContractCode}}/sign"
+          }
+        },
+        {
+          "name": "STOP - expire CP-P8-EXPIRED reservation with README SQL",
+          "request": {
+            "method": "GET",
+            "description": "Run the BR-065 SQL in postman/README.md after this request and before the next request.",
+            "url": "{{baseUrl}}/api/v1/admin/coupons/CP-P8-EXPIRED?authorizationBranchCode={{branchCode}}"
+          }
+        },
+        {
+          "name": "Expired reservation rejects payment without repricing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('expired hold rejects discounted payment', () => { pm.response.to.have.status(409); pm.expect(body.message).to.include('Coupon reservation has expired'); pm.expect(body.message).to.include('create a new order or reapply'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p8-c-expired-payment" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"paymentMethod\": \"COUNTER_CARD\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/orders/{{expiredOrderCode}}/payments/counter"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Usage races",
+      "item": [
+        {
+          "name": "Two members race for the last coupon usage",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const token = pm.collectionVariables.get('token');",
+                  "const baseUrl = pm.collectionVariables.get('baseUrl');",
+                  "const branch = pm.collectionVariables.get('branchCode');",
+                  "const plan = pm.collectionVariables.get('planCode');",
+                  "const specs = [",
+                  "  { member: pm.collectionVariables.get('memberA'), key: 'p8-c-race-a' },",
+                  "  { member: pm.collectionVariables.get('memberB'), key: 'p8-c-race-b' }",
+                  "];",
+                  "const send = spec => new Promise(resolve => pm.sendRequest({",
+                  "  url: baseUrl + '/api/v1/admin/orders/package-purchase',",
+                  "  method: 'POST',",
+                  "  header: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': spec.key },",
+                  "  body: { mode: 'raw', raw: JSON.stringify({ memberCode: spec.member, branchCode: branch, packagePlanCode: plan, quantity: 1, couponCode: 'CP-P8-RACE' }) }",
+                  "}, (error, response) => resolve({ error, response })));",
+                  "Promise.all(specs.map(send)).then(results => {",
+                  "  pm.test('exactly one request wins the last usage', () => {",
+                  "    results.forEach(result => pm.expect(result.error).to.eql(null));",
+                  "    const codes = results.map(result => result.response.code).sort();",
+                  "    pm.expect(codes).to.eql([200, 409]);",
+                  "    const loser = results.find(result => result.response.code === 409);",
+                  "    pm.expect(loser.response.json().message).to.include('Coupon usage limit or per-member limit has been reached');",
+                  "  });",
+                  "}).catch(error => pm.test('coupon usage race completed', () => { throw error; }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/coupons/CP-P8-RACE?authorizationBranchCode={{branchCode}}"
+          }
+        },
+        {
+          "name": "First order uses member coupon",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('first member reservation succeeds', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p8-c-member-first" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberA}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"quantity\": 1,\n  \"couponCode\": \"CP-P8-MEMBER\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        },
+        {
+          "name": "Same member exceeds per-member limit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('per-member limit rejects second reservation', () => { pm.response.to.have.status(409); pm.expect(body.message).to.include('per-member limit'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "p8-c-member-second" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{memberA}}\",\n  \"branchCode\": \"{{branchCode}}\",\n  \"packagePlanCode\": \"{{planCode}}\",\n  \"quantity\": 1,\n  \"couponCode\": \"CP-P8-MEMBER\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/admin/orders/package-purchase"
+          }
+        }
+      ]
+    }
+  ]
+}

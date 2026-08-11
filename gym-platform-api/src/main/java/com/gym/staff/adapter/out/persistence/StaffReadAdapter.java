@@ -143,4 +143,22 @@ class StaffReadAdapter implements ReadStaffPort {
             return Optional.empty();
         }
     }
+
+    @Override
+    public Optional<StaffRef> findActiveAssignedByEmployeeCode(
+            String employeeCode,
+            long branchId
+    ) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(StaffSqlPaths.FIND_ACTIVE_BRANCH_STAFF_BY_EMPLOYEE_CODE),
+                    new MapSqlParameterSource()
+                            .addValue("employeeCode", employeeCode, Types.VARCHAR)
+                            .addValue("branchId", branchId, Types.BIGINT),
+                    StaffRowMappers.STAFF_REF
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
 }

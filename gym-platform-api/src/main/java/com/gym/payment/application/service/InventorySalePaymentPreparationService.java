@@ -63,7 +63,7 @@ class InventorySalePaymentPreparationService {
                 .map(CustomerOrderItem::lineAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         PaymentAmountPolicy.requireExactMatch(
-                order.totalAmount(), order.currency(), itemTotal, order.currency()
+                order.subtotalAmount(), order.currency(), itemTotal, order.currency()
         );
 
         return new PreparedInventorySalePayment(

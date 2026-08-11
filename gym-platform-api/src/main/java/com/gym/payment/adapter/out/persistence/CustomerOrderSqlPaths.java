@@ -11,6 +11,7 @@ final class CustomerOrderSqlPaths {
     static final String INSERT_ITEM = "sql/payment/insert_customer_order_item.sql";
     static final String RECALCULATE_TOTAL =
             "sql/payment/recalculate_customer_order_total.sql";
+    static final String APPLY_COUPON_PRICE = "sql/payment/apply_coupon_price.sql";
     static final String ATTACH_CONTRACT = "sql/payment/attach_contract_to_customer_order.sql";
     static final String MOVE_DRAFT_TO_PENDING_PAYMENT =
             "sql/payment/move_order_draft_to_pending_payment.sql";

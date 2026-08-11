@@ -54,7 +54,7 @@ class PtSessionPaymentPreparationService {
         CustomerOrderItem item = items.getFirst();
         BigDecimal lineAmount = item.unitPrice().multiply(BigDecimal.valueOf(item.quantity()));
         PaymentAmountPolicy.requireExactMatch(
-                order.totalAmount(),
+                order.subtotalAmount(),
                 order.currency(),
                 lineAmount,
                 order.currency()

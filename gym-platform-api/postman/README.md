@@ -20,6 +20,16 @@ Các bộ test tay end-to-end cho gym-platform.
 - `gym-massage.postman_collection.json` — P6.D3: catalog và lịch massage, quota
   VIP, non-VIP/VIP hết lượt trả phí, callback replay, huỷ/no-show và ba race bắt
   buộc cho phòng, nhân viên, lượt miễn phí.
+- `gym-audit.postman_collection.json` — P8.A: đọc audit branch-scoped, lọc theo
+  action/entity và kiểm response không lộ PK hoặc field nhạy cảm.
+- `gym-rating.postman_collection.json` — P8.B: đọc PT rating mặc định ẩn danh,
+  đọc có author bằng quyền riêng và kiểm lần đọc nhạy cảm được audit.
+- `gym-promotion.postman_collection.json` — P8.C: catalog coupon, snapshot giá,
+  BR-065, race lượt cuối và giới hạn sử dụng theo member.
+- `gym-crm.postman_collection.json` — P8.D: vòng đời lead, care task/note,
+  ticket branch-scoped, audit chuyển đổi/đóng ticket và guard xử lý lặp.
+- `gym-notification.postman_collection.json` — P8.E: đọc/search hàng đợi thông
+  báo bền theo branch và kiểm message vẫn `PENDING` khi chưa có sender thật.
 
 ## Chuẩn bị
 1. Hạ tầng (Postgres + Keycloak + Redis):
@@ -100,6 +110,26 @@ token đăng nhập phải có `CHECKIN_SUPPORT` tại chi nhánh đó.
   ```
   Kịch bản fixture phải có dòng `result='DENIED'` và
   `denied_reason='KYC_REQUIRED'`.
+
+## Chạy Audit P8.A
+
+1. Trước hết chạy ít nhất một thao tác nhạy cảm trong collection KYC/check-in,
+   payment/installment, booking hoặc inventory để tạo audit record. Audit chỉ
+   ghi khi transaction nghiệp vụ thành công; replay idempotent không tạo thêm
+   action giả.
+2. Import `gym-audit.postman_collection.json`, đặt `branchCode` đúng chi nhánh
+   vừa thao tác, rồi chạy folder `0` và `1`.
+3. Token phải có `AUDIT_VIEW` tại chi nhánh. Search bắt buộc `branchCode`; API
+   không có chế độ đọc toàn hệ thống không scope.
+4. Có thể đối chiếu trực tiếp ở local DB:
+   ```sql
+   SELECT actor_type, actor_code, action, entity_type, entity_code,
+          branch_id, before_data, after_data, ip_address, created_at
+   FROM audit.audit_log
+   ORDER BY created_at DESC, id DESC
+   LIMIT 20;
+   ```
+   Không chạy `UPDATE`/`DELETE`: trigger append-only sẽ từ chối ở DB.
 
 ## Chạy Contract + Order
 1. Import `gym-contract-order.postman_collection.json`.
@@ -431,3 +461,116 @@ chỉ dùng cho local smoke test và phải hoàn tất với tổng batch của
 
 Collection tạo dữ liệu nghiệp vụ thật và không tự dọn. Dùng branch/test data
 riêng hoặc thay `qrCode` giữa các lượt chạy vì QR đã khai phải duy nhất.
+
+## Chạy Rating P8.B
+
+1. Bảo đảm Flyway đã áp dụng đến V052, sau đó nạp fixture local:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/rating_b.sql
+   ```
+
+   Fixture tạo một booking PT `COMPLETED` và chèn một rating vì P8.B cố ý chưa
+   mở HTTP submit trước member authentication. Không dùng fixture ở UAT hoặc
+   production.
+2. Import `gym-rating.postman_collection.json`, chạy folder `0` rồi `1`.
+   Request đọc mặc định phải trả điểm/nội dung nhưng từng item không có field
+   `author`. Request `/with-authors` trả member code + full name và yêu cầu
+   `RATING_VIEW_AUTHOR`.
+3. Request cuối tìm audit action `RATING_AUTHORS_VIEWED`; kết quả phải có entity
+   type `PT_RATING_SEARCH` tại `BR-RATING-FIXTURE`. Đây là bằng chứng lần đọc
+   danh tính nhạy cảm đã được ghi vết.
+
+Nạp lại fixture trước mỗi lượt chạy. Fixture dọn rating/booking PT của chính nó,
+không tạo endpoint test-only và không thay đổi dữ liệu nghiệp vụ khác.
+
+## Chạy Promotion P8.C
+
+1. Bảo đảm Flyway đã áp dụng đến V053, rồi nạp fixture trước mỗi lượt chạy đầy
+   đủ:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/promotion_c.sql
+   ```
+
+   Fixture chỉ tạo branch, hai member và package plan; coupon, order, contract
+   và payment vẫn đi qua API thật. Nó dọn đúng các code/key `P8.C` để collection
+   chạy lặp lại được.
+2. Import `gym-promotion.postman_collection.json`, chạy folder `0` đến `4` theo
+   thứ tự. Folder `2` phải snapshot `1,000,000 - 200,000 = 800,000 VND`, ký
+   contract, thanh toán counter thành công và tăng `usedCount` đúng một lần.
+3. Ở folder `3`, sau request **STOP** và trước request thanh toán, chạy:
+
+   ```bash
+   docker exec gym-platform-postgres \
+     psql -U gym -d gym_platform -v ON_ERROR_STOP=1 -c "
+   UPDATE promotion.coupon_redemption redemption
+   SET expires_at = now() - interval '1 second'
+   FROM promotion.coupon coupon
+   WHERE redemption.coupon_id = coupon.id
+     AND coupon.code = 'CP-P8-EXPIRED'
+     AND redemption.status = 'RESERVED';"
+   ```
+
+   Lệnh phải trả `UPDATE 1`. Payment kế tiếp phải `409`, message hướng dẫn tạo
+   order mới hoặc áp lại mã; order cũ không được tự đổi về giá gốc. Scheduler có
+   thể đã chuyển dòng sang `RELEASED` trước request payment, nhưng kết quả vẫn
+   phải giống nhau.
+4. Request race đầu folder `4` phát đồng thời hai order của hai member cho mã có
+   `usageLimit=1`: đúng một `200`, một `409`. Hai request cuối dùng cùng member
+   với mã `perMemberLimit=1`: lần đầu thành công, lần hai `409`.
+5. Có thể đối chiếu vòng đời trực tiếp:
+
+   ```sql
+   SELECT coupon.code, redemption.status, redemption.reserved_at,
+          redemption.expires_at, redemption.consumed_at, redemption.released_at,
+          redemption.subtotal_amount, redemption.discount_amount,
+          redemption.total_amount
+   FROM promotion.coupon_redemption redemption
+   JOIN promotion.coupon coupon ON coupon.id = redemption.coupon_id
+   WHERE coupon.code LIKE 'CP-P8-%'
+   ORDER BY redemption.id;
+   ```
+
+   Dòng `CONSUMED` không được release sau refund; SQL release chỉ claim
+   `RESERVED`. Reservation 30 phút không tạo trạng thái `EXPIRED` cho order.
+
+## Chạy CRM P8.D
+
+1. Bảo đảm Flyway đã áp dụng đến V054. Chuẩn bị một branch active, member thật
+   và staff active có assignment tại branch. Import
+   `gym-crm.postman_collection.json`, điền `branchCode`, `memberCode`,
+   `assigneeEmployeeCode` và token có quyền CRM tương ứng.
+2. Chạy folder `1` đến `4` theo thứ tự. Lead đi đủ funnel trước khi convert;
+   request convert lần hai phải bị từ chối. Folder care tạo `NO_SHOW_CALL` thủ
+   công vì tự động nối booking `NO_SHOW` chờ outbox relay P9.
+3. Ticket đi `NEW -> ASSIGNED -> IN_PROGRESS -> WAITING_CUSTOMER -> RESOLVED
+   -> CLOSED`. Close phải tạo audit action `CRM_TICKET_CLOSED`; convert lead tạo
+   `CRM_LEAD_CONVERTED`.
+4. Search luôn yêu cầu `branchCode` và dùng permission `CRM_VIEW`. Có thể đối
+   chiếu audit bằng collection P8.A. Collection không dùng PK và không tạo
+   endpoint test-only.
+
+## Chạy Notification P8.E
+
+1. Bảo đảm Flyway đã áp dụng đến V055, rồi nạp fixture local:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/notification_e.sql
+   ```
+
+   Fixture tạo branch/member và chèn đúng một message `PENDING`. P8.E cố ý không
+   mở endpoint enqueue hoặc delivery, nên đây chỉ là dữ liệu smoke test cho phần
+   đọc; không dùng fixture ở UAT hoặc production.
+2. Import `gym-notification.postman_collection.json`, chạy folder `0` rồi `1`.
+   Search phải trả đúng message tại branch, detail không lộ PK, và cả hai phải
+   giữ `status=PENDING`, `sentAt=null`, `failedAt=null`, `retryCount=0`.
+3. Không có request "send" hoặc "mark sent" trong collection. P9 mới sở hữu
+   outbox relay gọi `NotificationRecorder`; worker/provider thật sau đó mới được
+   chuyển `PENDING -> SENT/FAILED` bằng guarded update.

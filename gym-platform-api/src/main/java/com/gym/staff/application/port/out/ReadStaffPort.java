@@ -31,4 +31,9 @@ public interface ReadStaffPort {
             long branchId,
             long roleId
     );
+
+    Optional<StaffRef> findActiveAssignedByEmployeeCode(
+            String employeeCode,
+            long branchId
+    );
 }

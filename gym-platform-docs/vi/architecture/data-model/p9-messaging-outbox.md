@@ -22,8 +22,14 @@ Nguồn: ADR-0007 (Outbox now / Kafka later), `solution-architecture.md` §7.
 
 - **Quy tắc cốt lõi**: ghi `outbox_event` **trong cùng transaction** với thay đổi nghiệp vụ (không có event nếu chưa commit).
 - Index: `(status, occurred_at)` cho relay polling; `(aggregate_type, aggregate_id)`.
-- **Now**: có thể có dispatcher in-process đọc PENDING để xử lý handler nội bộ (vd tạo `notification_message`).
-- **Later**: Outbox Relay (polling → Debezium CDC) publish lên Kafka, set `PUBLISHED`.
+- **Hiện tại (đến P8)**: module nghiệp vụ chỉ ghi outbox; chưa có dispatcher,
+  relay hoặc worker gửi thông báo. Module nghiệp vụ không gọi Notification trực
+  tiếp.
+- **P9**: sở hữu outbox relay. Bản polling đầu tiên đọc `PENDING`, gọi
+  `notification.api.NotificationRecorder` để tạo queue message và chỉ set
+  `PUBLISHED` sau khi handler thành công. P8 Notification không phải sửa lại.
+- **Sau đó**: có thể thay transport relay bằng Debezium CDC + Kafka; consumer
+  vẫn phải idempotent.
 
 ## `processed_event` (idempotency consumer — khi có Kafka)
 id · consumer_name VARCHAR(60) NOT NULL · event_id UUID NOT NULL · processed_at timestamptz NOT NULL DEFAULT now().

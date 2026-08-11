@@ -73,6 +73,27 @@ class CustomerOrderWriteAdapter implements WriteCustomerOrderPort {
     }
 
     @Override
+    public int applyCouponPrice(
+            long orderId,
+            long couponId,
+            BigDecimal expectedSubtotal,
+            BigDecimal discountAmount,
+            BigDecimal totalAmount,
+            String currency
+    ) {
+        return jdbc.update(
+                sql.load(CustomerOrderSqlPaths.APPLY_COUPON_PRICE),
+                new MapSqlParameterSource()
+                        .addValue("orderId", orderId)
+                        .addValue("couponId", couponId)
+                        .addValue("expectedSubtotal", expectedSubtotal)
+                        .addValue("discountAmount", discountAmount)
+                        .addValue("totalAmount", totalAmount)
+                        .addValue("currency", currency)
+        );
+    }
+
+    @Override
     public int attachContract(long orderId, long contractId) {
         return jdbc.update(
                 sql.load(CustomerOrderSqlPaths.ATTACH_CONTRACT),
