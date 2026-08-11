@@ -1,0 +1,143 @@
+{
+  "info": {
+    "name": "Gym Platform - Outbox Relay P9",
+    "description": "P9.2 consumer smoke test. Load fixtures/outbox_relay_p9.sql, start the app with OUTBOX_RELAY_ENABLED=true, wait for the relay, then run this collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "kc", "value": "http://localhost:8085" },
+    { "key": "realm", "value": "gym-platform" },
+    { "key": "clientId", "value": "gym-dev-cli" },
+    { "key": "username", "value": "superadmin" },
+    { "key": "password", "value": "ChangeMe123!" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "BR-P9-RELAY" },
+    { "key": "memberCode", "value": "MEM-P9-RELAY" }
+  ],
+  "item": [
+    {
+      "name": "0 - Auth",
+      "item": [
+        {
+          "name": "Get superadmin token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Keycloak issued an access token', () => { pm.response.to.have.status(200); pm.expect(json.access_token).to.be.a('string'); });",
+                  "pm.collectionVariables.set('token', json.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [ { "key": "Content-Type", "value": "application/x-www-form-urlencoded" } ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "grant_type", "value": "password" },
+                { "key": "client_id", "value": "{{clientId}}" },
+                { "key": "username", "value": "{{username}}" },
+                { "key": "password", "value": "{{password}}" }
+              ]
+            },
+            "url": "{{kc}}/realms/{{realm}}/protocol/openid-connect/token"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1 - Relay operations",
+      "item": [
+        {
+          "name": "Relay summary is healthy",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const summary = pm.response.json().data;",
+                  "pm.test('fixture backlog has drained', () => { pm.response.to.have.status(200); pm.expect(summary.dueCount).to.eql(0); });"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/outbox-events/summary" }
+        },
+        {
+          "name": "No-show event is published without raw payload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const items = pm.response.json().data.items;",
+                  "pm.test('no-show event was published', () => { pm.response.to.have.status(200); pm.expect(items.length).to.be.greaterThan(0); pm.expect(items[0].status).to.eql('PUBLISHED'); pm.expect(items[0]).not.to.have.property('payload'); pm.expect(items[0]).not.to.have.property('aggregateId'); });"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/outbox-events?eventType=BookingNoShowRecorded&status=PUBLISHED&page=1&size=20" }
+        }
+      ]
+    },
+    {
+      "name": "2 - Notification side effects",
+      "item": [
+        {
+          "name": "Four SMS messages remain pending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const items = pm.response.json().data.items;",
+                  "const templates = items.map(item => item.templateCode);",
+                  "pm.test('all P9 notification consumers enqueued PENDING messages', () => { pm.response.to.have.status(200); pm.expect(templates).to.include.members(['MEMBERSHIP_ACTIVATED','BOOKING_CREATED','BOOKING_CANCELLED','BOOKING_NO_SHOW']); pm.expect(items.every(item => item.status === 'PENDING' && item.sentAt === null)).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/notifications?branchCode={{branchCode}}&memberCode={{memberCode}}&channel=SMS&status=PENDING&page=1&size=20" }
+        }
+      ]
+    },
+    {
+      "name": "3 - CRM no-show side effect",
+      "item": [
+        {
+          "name": "No-show task enters unassigned branch queue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const items = pm.response.json().data.items;",
+                  "const task = items.find(item => item.relatedBookingCode === 'BKG-P9-NO-SHOW');",
+                  "pm.test('CRM task is open and unassigned', () => { pm.response.to.have.status(200); pm.expect(task).to.be.an('object'); pm.expect(task.taskType).to.eql('NO_SHOW_CALL'); pm.expect(task.status).to.eql('OPEN'); pm.expect(task.assignedEmployeeCode).to.eql(null); pm.expect(task.assignedStaffName).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/crm/care-tasks?branchCode={{branchCode}}&memberCode={{memberCode}}&taskType=NO_SHOW_CALL&status=OPEN&page=1&size=20" }
+        }
+      ]
+    }
+  ]
+}

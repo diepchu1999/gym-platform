@@ -3,7 +3,7 @@
 > Bản tiếng Việt (canonical). English: [`../../en/decisions/adr-0007-use-kafka-event-backbone.md`](../../en/decisions/adr-0007-use-kafka-event-backbone.md).
 
 ## Status
-Proposed (Đề xuất) — Outbox áp dụng ngay; Kafka hoãn lại.
+Accepted — Outbox và relay polling in-process đã áp dụng; Kafka hoãn lại.
 
 ## Bối cảnh
 Tác vụ phụ (thông báo, audit, báo cáo, CSKH follow-up) không được gây nguy hiểm cho luồng giao dịch lõi (thanh toán, booking, check-in, quota, kho) — vốn cần nhất quán mạnh ở PostgreSQL. Ta muốn ghi nhận domain event đáng tin cậy ngay từ đầu, nhưng dựng broker Kafka ngay bây giờ tốn chi phí vận hành khi consumer async chưa thực sự cần.
@@ -17,18 +17,23 @@ Tác vụ phụ (thông báo, audit, báo cáo, CSKH follow-up) không được 
 idempotent. Quyết định lõi cần nhất quán vẫn transactional trong PostgreSQL,
 không bao giờ đưa vào Kafka.
 
-Trong giai đoạn P3 hiện tại, hệ thống **chỉ ghi** event vào outbox với trạng thái
-`PENDING`; chưa có relay, publisher hoặc Kafka broker. Vì vậy event chưa được phát
-ra ngoài process. Relay tương lai sẽ đọc các event đã commit và phát theo cơ chế
-at-least-once; notification, audit, report và CRM là các consumer tiềm năng và
-phải dedupe bằng `processed_event`.
+Từ P9, relay polling chạy **trong cùng deployable Spring Boot**, claim event bằng
+PostgreSQL `FOR UPDATE SKIP LOCKED`, rồi gọi consumer qua `EventDispatcher` trung
+lập transport. Consumer khử trùng bằng `processed_event` trong cùng transaction
+với side effect. Kafka vẫn là bước sau: khi thay transport polling bằng Kafka,
+contract consumer và cơ chế idempotency không phải viết lại.
 
 ## Hệ quả
-Tích cực: event bền vững ngay từ đầu; chưa phải vận hành broker; outbox là điểm nối ổn định nên thêm Kafka sau không phá vỡ; giữ nhất quán. Đánh đổi: phải xây relay khi có Kafka; consumer cần idempotency/dedupe; projection trở thành nhất quán-cuối khi Kafka chạy.
+Tích cực: event bền vững, side effect async hoạt động trước khi có broker, và
+điểm nối dispatcher ổn định giúp thêm Kafka sau không phá consumer. Đánh đổi:
+polling tạo tải DB; consumer cần idempotency/dedupe; side effect là nhất quán-cuối.
 
 ## Quy tắc
 - Ghi `outbox_event` trong **cùng transaction** với thay đổi aggregate (không có event nếu chưa commit).
 - Mỗi event có id duy nhất; consumer tương lai khử trùng (bảng idempotency).
+- Polling giữ thứ tự trong cùng aggregate; event `FAILED` chỉ chặn aggregate đó.
+- Event không có consumer được đóng `PUBLISHED`; consumer thêm sau không tự xử
+  lý lại lịch sử, muốn backfill phải có kế hoạch riêng.
 - KHÔNG đưa quyết định payment/booking/quota/stock vào eventing — giữ transactional trong PostgreSQL (xem `CLAUDE.md` Race Condition Protection).
 - Topic (khi có Kafka) key theo aggregate id để giữ thứ tự; lan truyền trace context qua header (ADR-0008).
 - Thay thế cách diễn đạt cũ "Kafka là backbone tức thì".

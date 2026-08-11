@@ -8,6 +8,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
+import java.util.List;
+import java.util.Optional;
 
 @Repository
 class CrmWriteAdapter implements WriteCrmPort {
@@ -84,6 +86,24 @@ class CrmWriteAdapter implements WriteCrmPort {
                         .addValue("note", task.note(), Types.VARCHAR),
                 "CRM care task"
         );
+    }
+
+    @Override
+    public Optional<InsertedResource> createNoShowCareTask(NewNoShowCareTask task) {
+        List<InsertedResource> inserted = jdbc.query(
+                sql.load(CrmSqlPaths.INSERT_NO_SHOW_CARE_TASK),
+                new MapSqlParameterSource()
+                        .addValue("branchId", task.branchId(), Types.BIGINT)
+                        .addValue("memberId", task.memberId(), Types.BIGINT)
+                        .addValue("bookingId", task.bookingId(), Types.BIGINT)
+                        .addValue("bookingCode", task.bookingCode(), Types.VARCHAR)
+                        .addValue("sourceEventId", task.sourceEventId(), Types.OTHER)
+                        .addValue("dueAt", task.dueAt(), Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new InsertedResource(
+                        Rows.longValue(rs, "id"), Rows.string(rs, "code")
+                )
+        );
+        return inserted.stream().findFirst();
     }
 
     @Override

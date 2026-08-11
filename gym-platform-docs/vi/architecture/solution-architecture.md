@@ -83,7 +83,8 @@ flowchart TB
 
 ## 7. Sự kiện bất đồng bộ — Outbox trước, Kafka sau
 - **Bây giờ**: module nghiệp vụ ghi event vào **`outbox_event`** trong **cùng transaction DB** với thay đổi nghiệp vụ → "event được ghi khi và chỉ khi thay đổi đã commit". Không mất event ngay cả khi chưa có Kafka.
-- **Sau này**: **Outbox Relay** (polling trước, **Debezium CDC** sau) publish event đã commit lên **Kafka** để consumer async xử lý (notification, audit, report, CRM). Consumer phải **idempotent**.
+- **Hiện tại (P9)**: relay polling in-process dispatch event đã commit cho consumer idempotent; `processed_event` khử trùng side effect.
+- **Sau này**: thay transport polling bằng **Debezium CDC + Kafka** mà giữ nguyên contract consumer và idempotency.
 - Quyết định lõi cần nhất quán **không bao giờ** đưa sang Kafka — vẫn transactional trong PostgreSQL. Kafka chỉ chở sự kiện kết quả.
 
 ## 8. Quan sát (Observability)

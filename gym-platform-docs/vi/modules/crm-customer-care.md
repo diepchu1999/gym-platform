@@ -55,8 +55,8 @@ Task type:
 - `COMPLAINT_FOLLOWUP`
 - `WELCOME`
 
-Task bắt buộc gắn ít nhất một member hoặc lead, có người phụ trách đang active
-tại đúng chi nhánh và có `due_at`.
+Task tạo tay bắt buộc gắn ít nhất một member hoặc lead, có người phụ trách đang
+active tại đúng chi nhánh và có `due_at`.
 
 ```text
 OPEN -> IN_PROGRESS -> DONE
@@ -67,9 +67,14 @@ DONE, CANCELLED -> terminal
 `DONE` bắt buộc có kết quả. Care note thuộc timeline member và tự snapshot staff
 đang đăng nhập làm tác giả; client không được truyền author.
 
-Hiện `NO_SHOW_CALL` được tạo tay. TODO P9: outbox relay nhận sự kiện booking
-`NO_SHOW` rồi gọi cổng CRM để tự sinh task. Booking không được import hoặc gọi
-trực tiếp module CRM.
+P9.2 consume `BookingNoShowRecorded` qua cổng hẹp `crm.api` và tự tạo task
+`NO_SHOW_CALL` ở hàng chờ CHƯA GÁN của chi nhánh, với `dueAt=noShowAt` và
+snapshot `bookingCode`. CSKH tự nhận hoặc quản lý phân công sau; hệ thống không
+tự chế chính sách chọn một nhân viên. Task tạo tay vẫn bắt buộc assignee.
+
+`source_event_id` và booking logical reference có unique constraint nên relay
+hoặc event replay không tạo task thứ hai. Module booking chỉ ghi outbox, không
+import hoặc gọi trực tiếp CRM.
 
 ## Ticket
 
@@ -104,6 +109,8 @@ Search dùng `count(*) OVER()` và bắt buộc `branchCode`.
 - Task không thể `OPEN -> DONE`; task đã kết thúc không được mở lại.
 - Ticket không thể bỏ qua assign/start và close chỉ từ `RESOLVED`.
 - Assignee phải active và có assignment tại đúng branch.
+- Task no-show do hệ thống tạo được phép chưa gán; task tạo tay không được bỏ
+  assignee, và replay cùng event/booking chỉ tạo một task.
 - User không có permission tại branch nhận `403`; search không trả dữ liệu
   branch khác.
 - Audit có bản ghi khi chuyển đổi lead và đóng ticket.

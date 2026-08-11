@@ -13,6 +13,7 @@ public record CareTaskResponse(
         String taskType,
         String assignedEmployeeCode,
         String assignedStaffName,
+        String relatedBookingCode,
         OffsetDateTime dueAt,
         String status,
         String result,
@@ -24,7 +25,8 @@ public record CareTaskResponse(
         return new CareTaskResponse(
                 detail.taskCode(), detail.branchCode(), detail.memberCode(), detail.memberName(),
                 detail.leadCode(), detail.taskType().name(), detail.assignedEmployeeCode(),
-                detail.assignedStaffName(), detail.dueAt(), detail.status().name(), detail.result(),
+                detail.assignedStaffName(), detail.relatedBookingCode(), detail.dueAt(),
+                detail.status().name(), detail.result(),
                 detail.note(), detail.createdAt(), detail.updatedAt()
         );
     }
