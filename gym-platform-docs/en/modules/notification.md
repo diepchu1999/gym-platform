@@ -22,6 +22,11 @@ does not call SMS/email/push/Zalo providers and contains no sender worker.
 This boundary preserves one-way dependencies and prevents payment, booking,
 CRM, or another business module from depending directly on delivery mechanics.
 
+P9.2 now enqueues `PENDING` SMS messages for membership activation, booking
+creation, booking cancellation, and booking no-show. The relay never calls a
+provider and never marks a message `SENT`; a real delivery worker remains a
+separate post-roadmap concern.
+
 ## Queue model
 
 Each message has a business code such as `NTF-000001`, a `branch_id` snapshot,
@@ -64,9 +69,9 @@ Base path: `/api/v1/admin/notifications`.
 - `GET ?branchCode=...` searches by member, channel, status, and scheduled-time
   range; paging uses `count(*) OVER()`.
 
-P8.E exposes no HTTP endpoint to enqueue, send, retry, or mark status. The
-Postman collection uses an SQL fixture only to smoke-test reads before P9 adds a
-real producer.
+There is no HTTP endpoint to enqueue, send, retry, or mark status. The P9
+Postman flow produces a real domain event, runs the relay, then uses read APIs
+to confirm that the resulting message remains `PENDING`.
 
 ## Critical tests
 
@@ -77,4 +82,3 @@ real producer.
 - The database rejects `SENT` without `sent_at` and `FAILED` without failure
   details.
 - Search is always branch-scoped and responses never expose primary keys.
-

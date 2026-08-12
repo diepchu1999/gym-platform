@@ -61,6 +61,17 @@ private-room:
     scheduler-delay-ms: ${PRIVATE_ROOM_QUOTA_CLEANUP_DELAY_MS:30000}
     scheduler-initial-delay-ms: ${PRIVATE_ROOM_QUOTA_CLEANUP_INITIAL_DELAY_MS:30000}
 
+messaging:
+  outbox:
+    # Fail-closed: enable only after the matching consumer version is deployed.
+    relay-enabled: ${OUTBOX_RELAY_ENABLED:false}
+    batch-size: ${OUTBOX_RELAY_BATCH_SIZE:100}
+    max-attempts: ${OUTBOX_RELAY_MAX_ATTEMPTS:5}
+    initial-backoff: ${OUTBOX_RELAY_INITIAL_BACKOFF:PT5S}
+    max-backoff: ${OUTBOX_RELAY_MAX_BACKOFF:PT5M}
+    scheduler-delay-ms: ${OUTBOX_RELAY_SCHEDULER_DELAY_MS:5000}
+    scheduler-initial-delay-ms: ${OUTBOX_RELAY_SCHEDULER_INITIAL_DELAY_MS:30000}
+
 # Observability: Actuator + Prometheus + tracing (Zipkin)
 management:
   endpoints:

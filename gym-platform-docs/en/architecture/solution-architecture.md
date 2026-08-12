@@ -83,7 +83,8 @@ flowchart TB
 
 ## 7. Async eventing — Outbox now, Kafka later
 - **Now**: business modules append events to **`outbox_event`** within the **same DB transaction** as the business change → "event recorded iff business change committed". Nothing is lost even before Kafka exists.
-- **Later**: an **Outbox Relay** (polling first, **Debezium CDC** later) publishes committed events to **Kafka**, where async consumers react (notification, audit, report, CRM). Consumers must be **idempotent**.
+- **Current (P9)**: an in-process polling relay dispatches committed events to idempotent consumers; `processed_event` deduplicates side effects.
+- **Later**: replace polling transport with **Debezium CDC + Kafka** while preserving consumer contracts and idempotency.
 - Core consistency-critical decisions are **never** moved to Kafka — they stay transactional in PostgreSQL. Kafka only carries resulting facts.
 
 ## 8. Observability

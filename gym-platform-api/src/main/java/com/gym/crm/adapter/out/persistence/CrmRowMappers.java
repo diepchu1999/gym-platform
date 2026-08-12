@@ -28,7 +28,8 @@ final class CrmRowMappers {
                     Rows.longValue(rs, "branch_id"), Rows.longOrNull(rs, "member_id"),
                     Rows.longOrNull(rs, "lead_id"), Rows.string(rs, "lead_code"),
                     CareTaskType.valueOf(Rows.string(rs, "task_type")),
-                    Rows.longValue(rs, "assigned_to"), Rows.dateTime(rs, "due_at"),
+                    Rows.longOrNull(rs, "assigned_to"),
+                    Rows.string(rs, "related_booking_code"), Rows.dateTime(rs, "due_at"),
                     CareTaskStatus.valueOf(Rows.string(rs, "status")),
                     Rows.string(rs, "result"), Rows.string(rs, "note"),
                     Rows.dateTime(rs, "created_at"), Rows.dateTime(rs, "updated_at")

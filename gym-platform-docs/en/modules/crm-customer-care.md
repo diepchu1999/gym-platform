@@ -48,8 +48,8 @@ and concurrent conversion. Lead conversion is audited in the same transaction.
 Task types are `TRIAL_FOLLOWUP`, `NO_SHOW_CALL`, `RENEWAL`,
 `COMPLAINT_FOLLOWUP`, and `WELCOME`.
 
-A task must reference at least one member or lead, have an active assignee at
-the same branch, and have `due_at`.
+A manually created task must reference at least one member or lead, have an
+active assignee at the same branch, and have `due_at`.
 
 ```text
 OPEN -> IN_PROGRESS -> DONE
@@ -61,9 +61,15 @@ DONE, CANCELLED -> terminal
 snapshots the authenticated staff member as author; the client cannot supply an
 author.
 
-`NO_SHOW_CALL` is currently created manually. TODO P9: the outbox relay consumes
-a booking `NO_SHOW` event and calls the CRM port to create the task. Booking must
-not import or call CRM directly.
+P9.2 consumes `BookingNoShowRecorded` through a narrow `crm.api` port and creates
+an unassigned branch-queue `NO_SHOW_CALL` task with `dueAt=noShowAt` and a
+snapshotted `bookingCode`. Customer Care claims it or a manager assigns it
+later; the system does not invent an employee-selection policy. Manual task
+creation still requires an assignee.
+
+Unique constraints on `source_event_id` and the booking logical reference stop
+relay or event replay from creating a second task. Booking only records an
+outbox event and never imports or calls CRM directly.
 
 ## Ticket
 
@@ -98,6 +104,8 @@ Search uses `count(*) OVER()` and requires `branchCode`.
 - A task cannot move `OPEN -> DONE`; completed tasks cannot reopen.
 - A ticket cannot skip assignment/start, and close accepts only `RESOLVED`.
 - The assignee must be active and assigned to the same branch.
+- A system no-show task may be unassigned; a manual task may not omit its
+  assignee, and replaying the same event/booking creates only one task.
 - A user without branch permission receives `403`; search never returns another
   branch's data.
 - Audit records exist for lead conversion and ticket closure.

@@ -3,7 +3,7 @@
 > English version. Vietnamese (canonical): [`../../vi/decisions/adr-0007-use-kafka-event-backbone.md`](../../vi/decisions/adr-0007-use-kafka-event-backbone.md).
 
 ## Status
-Proposed — Outbox adopted now; Kafka deferred.
+Accepted — Outbox and in-process polling relay adopted; Kafka deferred.
 
 ## Context
 Side-effects (notifications, audit, reporting, CRM follow-up) must not endanger core transactional flows (payment, booking, check-in, quota, stock), which need strong consistency in PostgreSQL. We want to capture domain events reliably from day one, but introducing a Kafka broker now adds operational cost before async consumers are actually needed.
@@ -17,18 +17,26 @@ deferred ("later")**: when async delivery is needed, add an **Outbox Relay**
 **Kafka** for idempotent consumers. Core consistency-critical decisions remain
 transactional in PostgreSQL and are never moved into Kafka.
 
-In the current P3 stage, the system **only writes** outbox rows with `PENDING`
-status; there is no relay, publisher, or Kafka broker yet, so events do not leave
-the process. A future relay will read committed events and deliver them
-at-least-once. Notification, audit, reporting, and CRM are potential consumers
-and must deduplicate through `processed_event`.
+From P9, a polling relay runs **inside the same Spring Boot deployable**, claims
+events through PostgreSQL `FOR UPDATE SKIP LOCKED`, and invokes consumers through
+a transport-neutral `EventDispatcher`. Consumers deduplicate through
+`processed_event` in the same transaction as their side effect. Kafka remains a
+later transport replacement; consumer contracts and idempotency do not need to
+be rewritten when it arrives.
 
 ## Consequences
-Positive: events are durable from day one; no broker to operate yet; the outbox is a stable seam, so adding Kafka later is non-breaking; consistency preserved. Trade-offs: a relay must be built when Kafka arrives; consumers need idempotency/dedupe; projections become eventually consistent once Kafka is live.
+Positive: events remain durable, asynchronous side effects work before a broker
+is operated, and the dispatcher seam makes Kafka adoption non-breaking for
+consumers. Trade-offs: polling adds database load; consumers require
+idempotency/deduplication; side effects are eventually consistent.
 
 ## Rules
 - The `outbox_event` row is written in the **same transaction** as the aggregate change (no event without commit).
 - Each event has a unique id; future consumers dedupe (idempotency table).
+- Polling preserves order within an aggregate; a `FAILED` event blocks only its
+  own aggregate.
+- Events without a consumer are closed as `PUBLISHED`; consumers added later do
+  not automatically replay history and require a separate backfill plan.
 - Do NOT move payment/booking/quota/stock decisions into eventing — keep them transactional in PostgreSQL (`CLAUDE.md` Race Condition Protection).
 - Topics (when Kafka lands) keyed by aggregate id for ordering; propagate trace context via headers (ADR-0008).
 - Supersedes the earlier "Kafka as immediate backbone" framing.

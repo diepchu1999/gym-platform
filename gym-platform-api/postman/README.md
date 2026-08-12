@@ -30,6 +30,8 @@ Các bộ test tay end-to-end cho gym-platform.
   ticket branch-scoped, audit chuyển đổi/đóng ticket và guard xử lý lặp.
 - `gym-notification.postman_collection.json` — P8.E: đọc/search hàng đợi thông
   báo bền theo branch và kiểm message vẫn `PENDING` khi chưa có sender thật.
+- `gym-outbox-relay.postman_collection.json` — P9.2: relay operations, bốn
+  notification consumer và task CRM no-show chưa gán, không lộ raw payload.
 
 ## Chuẩn bị
 1. Hạ tầng (Postgres + Keycloak + Redis):
@@ -574,3 +576,44 @@ không tạo endpoint test-only và không thay đổi dữ liệu nghiệp vụ
 3. Không có request "send" hoặc "mark sent" trong collection. P9 mới sở hữu
    outbox relay gọi `NotificationRecorder`; worker/provider thật sau đó mới được
    chuyển `PENDING -> SENT/FAILED` bằng guarded update.
+
+## Chạy Outbox Relay P9.2
+
+1. Bảo đảm Flyway đã áp dụng đến V057. Dừng app, nạp fixture để tạo bốn event
+   mới phát sinh sau cutover:
+
+   ```bash
+   cd /Users/diepchu/project/gym-platform
+   docker exec -i gym-platform-postgres psql -U gym -d gym_platform \
+     < gym-platform-api/postman/fixtures/outbox_relay_p9.sql
+   ```
+
+2. Khởi động app với relay được bật. Mặc định vẫn là `false` theo hướng
+   fail-closed; chỉ bật sau khi version P9.2 đã deploy:
+
+   ```bash
+   export OUTBOX_RELAY_ENABLED=true
+   export KYC_IDENTITY_PEPPER='replace-with-a-long-random-local-secret'
+   cd gym-platform-api
+   ./mvnw spring-boot:run
+   ```
+
+   Đợi log relay xử lý xong bốn event. Không bật relay trên một version chưa có
+   consumer P9.2, vì event không consumer sẽ được đóng `PUBLISHED` mà không tạo
+   side effect.
+
+3. Import `gym-outbox-relay.postman_collection.json`, chạy folder `0` đến `3`.
+   Kết quả bắt buộc: event no-show `PUBLISHED`; bốn SMS template ở trạng thái
+   `PENDING`; task `NO_SHOW_CALL` có `relatedBookingCode=BKG-P9-NO-SHOW` và chưa
+   có assignee. Notification không được chuyển `SENT` vì chưa có worker/provider
+   gửi thật.
+
+4. Fixture có thể chạy lại: nó dọn đúng event/notification/task P9.2 trước đó.
+   `processed_event` và unique constraint CRM bảo vệ replay; test tự động còn
+   kiểm hai relay instance không xử lý trùng và một aggregate `FAILED` không
+   chặn aggregate khác.
+
+5. `PaymentPaid` v1 cố ý chưa có consumer vì payload giữa các order type chưa
+   đồng nhất và thiếu member/branch. Cần contract v2 trước khi nối. Khi thêm một
+   consumer mới sau này, event cũ đã `PUBLISHED` KHÔNG tự phát lại; mọi backfill
+   phải là thao tác riêng có phạm vi và idempotency.

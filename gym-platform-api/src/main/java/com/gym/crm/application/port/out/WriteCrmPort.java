@@ -4,6 +4,8 @@ import com.gym.crm.domain.CareTaskType;
 import com.gym.crm.domain.CrmTicketPriority;
 
 import java.time.OffsetDateTime;
+import java.util.Optional;
+import java.util.UUID;
 
 public interface WriteCrmPort {
     InsertedResource createLead(NewLead lead);
@@ -21,6 +23,8 @@ public interface WriteCrmPort {
     int markLeadLost(String code);
 
     InsertedResource createCareTask(NewCareTask task);
+
+    Optional<InsertedResource> createNoShowCareTask(NewNoShowCareTask task);
 
     int startCareTask(String code);
 
@@ -61,9 +65,19 @@ public interface WriteCrmPort {
             Long memberId,
             Long leadId,
             CareTaskType taskType,
-            long assignedTo,
+            Long assignedTo,
             OffsetDateTime dueAt,
             String note
+    ) {
+    }
+
+    record NewNoShowCareTask(
+            long branchId,
+            long memberId,
+            long bookingId,
+            String bookingCode,
+            UUID sourceEventId,
+            OffsetDateTime dueAt
     ) {
     }
 

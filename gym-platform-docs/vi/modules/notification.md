@@ -21,6 +21,10 @@ không gọi SMS/email/push/Zalo provider và không có worker gửi.
 Ranh giới này giữ luồng nghiệp vụ một chiều và tránh để payment, booking, CRM
 hoặc module khác phụ thuộc trực tiếp vào cơ chế gửi thông báo.
 
+P9.2 hiện enqueue SMS `PENDING` cho membership activation, booking created,
+booking cancelled và booking no-show. Relay không gọi provider và tuyệt đối
+không đánh dấu `SENT`; worker gửi thật vẫn là phần việc riêng sau roadmap.
+
 ## Mô hình queue
 
 Mỗi message có business code `NTF-000001`, `branch_id` snapshot, member logical
@@ -62,8 +66,9 @@ Base path: `/api/v1/admin/notifications`.
 - `GET ?branchCode=...`: search theo member, channel, status và khoảng
   `scheduledAt`; phân trang dùng `count(*) OVER()`.
 
-Không có HTTP endpoint enqueue, send, retry hoặc mark status ở P8.E. Postman dùng
-SQL fixture chỉ để smoke test phần đọc trước khi P9 tạo producer thật.
+Không có HTTP endpoint enqueue, send, retry hoặc mark status. Postman P9 kích
+hoạt domain event thật, bật relay rồi dùng API đọc để xác nhận message mới vẫn
+`PENDING`.
 
 ## Kiểm thử trọng yếu
 
@@ -71,4 +76,3 @@ SQL fixture chỉ để smoke test phần đọc trước khi P9 tạo producer 
 - Không thể finalize message đã `SENT/FAILED`; race finalize chỉ một bên thắng.
 - DB từ chối `SENT` thiếu `sent_at` và `FAILED` thiếu failure detail.
 - Search luôn branch-scoped và response không lộ PK.
-

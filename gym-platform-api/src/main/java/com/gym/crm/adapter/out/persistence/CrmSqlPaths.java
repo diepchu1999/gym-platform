@@ -11,6 +11,7 @@ final class CrmSqlPaths {
     static final String CONVERT_LEAD = "sql/crm/convert_lead.sql";
     static final String MARK_LEAD_LOST = "sql/crm/mark_lead_lost.sql";
     static final String INSERT_CARE_TASK = "sql/crm/insert_care_task.sql";
+    static final String INSERT_NO_SHOW_CARE_TASK = "sql/crm/insert_no_show_care_task.sql";
     static final String FIND_CARE_TASK = "sql/crm/find_care_task_by_code.sql";
     static final String SEARCH_CARE_TASKS = "sql/crm/search_care_tasks.sql";
     static final String START_CARE_TASK = "sql/crm/start_care_task.sql";

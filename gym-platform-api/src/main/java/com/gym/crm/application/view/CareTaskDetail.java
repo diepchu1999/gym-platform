@@ -14,6 +14,7 @@ public record CareTaskDetail(
         CareTaskType taskType,
         String assignedEmployeeCode,
         String assignedStaffName,
+        String relatedBookingCode,
         OffsetDateTime dueAt,
         CareTaskStatus status,
         String result,

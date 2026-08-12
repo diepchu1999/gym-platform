@@ -63,18 +63,20 @@ class CrmViewAssembler {
         Map<Long, BranchRef> branches = branches(sources.stream()
                 .map(ReadCrmPort.CareTaskSource::branchId).collect(Collectors.toSet()));
         Map<Long, StaffRef> staff = staff(sources.stream()
-                .map(ReadCrmPort.CareTaskSource::assignedTo).collect(Collectors.toSet()));
+                .map(ReadCrmPort.CareTaskSource::assignedTo)
+                .filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
         Map<Long, MemberRef> members = members(sources.stream()
                 .map(ReadCrmPort.CareTaskSource::memberId)
                 .filter(java.util.Objects::nonNull).collect(Collectors.toSet()));
         return sources.stream().map(source -> {
-            StaffRef assignee = require(staff, source.assignedTo(), "staff");
+            StaffRef assignee = optional(staff, source.assignedTo());
             MemberRef member = optional(members, source.memberId());
             return new CareTaskDetail(
                     source.taskCode(), require(branches, source.branchId(), "branch").code(),
                     member == null ? null : member.code(), member == null ? null : member.fullName(),
-                    source.leadCode(), source.taskType(), assignee.employeeCode(), assignee.fullName(),
-                    source.dueAt(), source.status(), source.result(), source.note(),
+                    source.leadCode(), source.taskType(), code(assignee), name(assignee),
+                    source.relatedBookingCode(), source.dueAt(), source.status(),
+                    source.result(), source.note(),
                     source.createdAt(), source.updatedAt()
             );
         }).toList();
