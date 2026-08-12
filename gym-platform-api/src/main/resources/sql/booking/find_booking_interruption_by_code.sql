@@ -15,7 +15,8 @@ SELECT interruption.id,
        interruption.reviewed_by_staff_id,
        interruption.occurred_at,
        interruption.reviewed_at,
-       interruption.decision_reason
+       interruption.decision_reason,
+       interruption.source_group_incident_code
 FROM booking.booking_interruption interruption
 JOIN booking.booking booking ON booking.id = interruption.booking_id
 WHERE interruption.interruption_code = :interruptionCode

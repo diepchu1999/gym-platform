@@ -42,6 +42,19 @@ Quản lý gói group class bổ sung, buổi học, booking, điểm danh và s
 7. Instructor/receptionist xác nhận điểm danh.
 8. Booking hoàn thành.
 
+### Sự cố sau khi lớp đã bắt đầu
+
+`POST /api/v1/admin/group-classes/sessions/{sessionCode}/interrupt` ghi nhận một
+sự cố BR-058 cho session đang `ONGOING`. Session chuyển sang terminal `ABORTED`
+và giải phóng lịch phòng cùng instructor. Hệ thống chỉ sinh interruption
+`PENDING_APPROVAL` cho booking đã `CHECKED_IN` hoặc `IN_PROGRESS`; khách chưa
+check-in được gym-cancel theo BR-024 và không đi vào hàng chờ BR-058.
+
+Một `class_session_incident` nhóm các interruption riêng của từng khách. Cùng
+session chỉ tạo được một incident và cùng cặp incident-booking chỉ tạo được một
+child. Quản lý duyệt hoặc từ chối cả nhóm theo kiểu all-or-nothing; duyệt child
+riêng bị chặn để không tạo nhóm dở dang.
+
 `source_order_id` có unique index nên cùng một order chỉ tạo tối đa một class
 pass, kể cả provider gửi callback thanh toán lặp lại.
 
@@ -83,6 +96,7 @@ Class Booking Detail:
 - `GET|POST /api/v1/admin/group-classes/sessions`
 - `GET /api/v1/admin/group-classes/sessions/{sessionCode}`
 - `POST /api/v1/admin/group-classes/sessions/{sessionCode}/open|start|complete|cancel`
+- `POST /api/v1/admin/group-classes/sessions/{sessionCode}/interrupt`
 - `POST /api/v1/admin/group-classes/sessions/{sessionCode}/bookings`
 - `GET /api/v1/admin/group-classes/sessions/{sessionCode}/bookings`
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-member-request`
@@ -91,6 +105,8 @@ Class Booking Detail:
 
 Các action ghi generic của booking từ chối `GROUP_CLASS`; module group class gọi
 cổng hẹp `booking.api` để giữ booking và sổ entitlement trong cùng transaction.
+Hàng chờ duyệt nhóm dùng `/api/v1/admin/class-session-interruptions` và action
+`/{incidentCode}/approve|reject`.
 
 ## Ghi chú kỹ thuật
 
@@ -102,6 +118,10 @@ schema.
 
 TODO (module branch): nếu capacity phòng bị giảm xuống dưới sức chứa của các lớp
 đã xếp, các lớp cũ hiện không tự động trở thành không hợp lệ.
+
+Migration tạo `ABORTED` phải drop và dựng lại hai GiST exclusion constraint.
+Thao tác này lấy khóa `ACCESS EXCLUSIVE`; khi bảng lớn phải lên lịch triển khai vì
+ghi class session bị chặn trong lúc PostgreSQL dựng lại index.
 
 ## Race Conditions
 - Slot cuối bị hai member đặt.

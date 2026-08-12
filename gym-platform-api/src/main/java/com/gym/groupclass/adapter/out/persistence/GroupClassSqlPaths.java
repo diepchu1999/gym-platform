@@ -6,6 +6,15 @@ final class GroupClassSqlPaths {
     static final String SEARCH_TYPES = "sql/groupclass/search_class_types.sql";
     static final String INSERT_SESSION = "sql/groupclass/insert_class_session.sql";
     static final String FIND_SESSION_BY_CODE = "sql/groupclass/find_class_session_by_code.sql";
+    static final String LOCK_SESSION_BY_CODE = "sql/groupclass/lock_class_session_by_code.sql";
+    static final String INSERT_INCIDENT = "sql/groupclass/insert_class_session_incident.sql";
+    static final String FIND_INCIDENT_BY_CODE =
+            "sql/groupclass/find_class_session_incident_by_code.sql";
+    static final String FIND_INCIDENT_BY_SESSION =
+            "sql/groupclass/find_class_session_incident_by_session.sql";
+    static final String FIND_INCIDENTS_BY_CODES =
+            "sql/groupclass/find_class_session_incidents_by_codes.sql";
+    static final String ABORT_SESSION = "sql/groupclass/abort_class_session.sql";
     static final String SEARCH_SESSIONS = "sql/groupclass/search_class_sessions.sql";
     static final String OPEN_SESSION = "sql/groupclass/open_class_session.sql";
     static final String START_SESSION = "sql/groupclass/start_class_session.sql";

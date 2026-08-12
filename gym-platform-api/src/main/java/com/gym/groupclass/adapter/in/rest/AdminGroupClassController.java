@@ -5,6 +5,10 @@ import com.gym.groupclass.adapter.in.rest.request.CreateClassTypeRequest;
 import com.gym.groupclass.adapter.in.rest.request.BookClassSessionRequest;
 import com.gym.groupclass.adapter.in.rest.request.CancelClassBookingRequest;
 import com.gym.groupclass.adapter.in.rest.request.MarkClassAttendanceRequest;
+import com.gym.groupclass.adapter.in.rest.request.InterruptClassSessionRequest;
+import com.gym.groupclass.adapter.in.rest.response.ClassSessionIncidentResponse;
+import com.gym.groupclass.application.command.InterruptClassSessionCommand;
+import com.gym.groupclass.application.port.in.InterruptClassSessionUseCase;
 import com.gym.groupclass.adapter.in.rest.response.ClassBookingCancellationResponse;
 import com.gym.groupclass.adapter.in.rest.response.ClassBookingResponse;
 import com.gym.groupclass.adapter.in.rest.response.ClassSessionResponse;
@@ -58,6 +62,7 @@ class AdminGroupClassController {
     private final CancelClassBookingUseCase cancelBooking;
     private final ManageClassAttendanceUseCase attendance;
     private final ListClassBookingsUseCase listBookings;
+    private final InterruptClassSessionUseCase interruptSession;
 
     AdminGroupClassController(
             CreateClassTypeUseCase createType,
@@ -70,7 +75,8 @@ class AdminGroupClassController {
             BookClassSessionUseCase bookSession,
             CancelClassBookingUseCase cancelBooking,
             ManageClassAttendanceUseCase attendance,
-            ListClassBookingsUseCase listBookings
+            ListClassBookingsUseCase listBookings,
+            InterruptClassSessionUseCase interruptSession
     ) {
         this.createType = createType;
         this.getType = getType;
@@ -83,6 +89,7 @@ class AdminGroupClassController {
         this.cancelBooking = cancelBooking;
         this.attendance = attendance;
         this.listBookings = listBookings;
+        this.interruptSession = interruptSession;
     }
 
     @PostMapping("/types")
@@ -245,6 +252,25 @@ class AdminGroupClassController {
                 "CLASS_SESSION_CANCELLED",
                 "Empty class session cancelled",
                 lifecycle.cancel(ClassSessionActionCommand.from(sessionCode, jwt.getSubject()))
+        );
+    }
+
+    @PostMapping("/sessions/{sessionCode}/interrupt")
+    ApiResponse<ClassSessionIncidentResponse> interrupt(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String sessionCode,
+            @RequestBody InterruptClassSessionRequest request
+    ) {
+        return ApiResponse.success(
+                "CLASS_SESSION_INTERRUPTED",
+                "Class-session interruption recorded",
+                ClassSessionIncidentResponse.fromDomain(interruptSession.handle(
+                        InterruptClassSessionCommand.from(
+                                sessionCode,
+                                request.reason(),
+                                jwt.getSubject()
+                        )
+                ))
         );
     }
 

@@ -44,11 +44,25 @@ public interface WriteMassagePort {
 
     int consumeFreeQuota(long usageId);
 
+    Optional<ConsumedRecoveryCredit> consumeRecoveryCredit(
+            long memberId,
+            long bookingId,
+            OffsetDateTime eligibleAt,
+            OffsetDateTime consumedAt
+    );
+
     InsertedMassageBooking insertBooking(NewMassageBooking booking);
 
     int claimPaymentOrder(long bookingId, long orderId);
 
     QuotaRestoreResult restoreFreeQuota(long bookingId, OffsetDateTime restoredAt);
+
+    Optional<GrantedRecoveryCredit> grantRecoveryCredit(
+            long bookingId,
+            String interruptionCode,
+            OffsetDateTime grantedAt,
+            OffsetDateTime expiresAt
+    );
 
     record NewMassageService(
             String name,
@@ -97,6 +111,9 @@ public interface WriteMassagePort {
             boolean freeQuotaUsed,
             BigDecimal paidAmount,
             Long weeklyUsageId,
+            Long recoveryCreditId,
+            Long sourceVipMembershipId,
+            OffsetDateTime sourceVipValidTo,
             String currency
     ) {
     }
@@ -112,5 +129,16 @@ public interface WriteMassagePort {
         public boolean consistent() {
             return claimedRows == updatedUsages;
         }
+    }
+
+    record ConsumedRecoveryCredit(
+            long id,
+            String code,
+            long sourceVipMembershipId,
+            OffsetDateTime sourceVipValidTo
+    ) {
+    }
+
+    record GrantedRecoveryCredit(long id, String code, OffsetDateTime expiresAt) {
     }
 }

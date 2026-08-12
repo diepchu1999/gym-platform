@@ -1,6 +1,9 @@
 package com.gym.booking.application.service;
 
 import com.gym.booking.api.BookingInterruptionRef;
+import com.gym.booking.api.GroupBookingInterruption;
+import com.gym.booking.api.GroupBookingInterruptionRequest;
+import com.gym.booking.api.GroupBookingInterruptionResult;
 import com.gym.booking.api.BookingOwnedInterruption;
 import com.gym.booking.api.BookingOwnedInterruptionRequest;
 import com.gym.booking.api.BookingOwnedResourceReassignmentRequest;
@@ -48,7 +51,7 @@ import java.util.Map;
 
 @Service
 class BookingInterruptionCommandService implements ManageBookingInterruptionUseCase,
-        BookingOwnedInterruption {
+        BookingOwnedInterruption, GroupBookingInterruption {
     private static final String RESOURCE_OVERLAP_CONSTRAINT = "ex_resource_overlap";
 
     private final ReadBookingPort readBookingPort;
@@ -90,14 +93,16 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
         return interrupt(
                 authorized.booking(),
                 command.reason(),
-                authorized.staff().id()
+                authorized.staff().id(),
+                null
         );
     }
 
     private BookingInterruptionDetail interrupt(
             Booking booking,
             BookingInterruptionReason reason,
-            long staffActorId
+            long staffActorId,
+            String sourceGroupIncidentCode
     ) {
         OffsetDateTime occurredAt = OffsetDateTime.now(clock);
         BookingInterruptionDecision decision = BookingInterruptionPolicy.evaluateAbort(
@@ -120,7 +125,8 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                 null,
                 null,
                 staffActorId,
-                occurredAt
+                occurredAt,
+                sourceGroupIncidentCode
         );
         recordEvent(
                 aborted.id(),
@@ -152,6 +158,116 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                 decision.restoration(),
                 occurredAt
         );
+    }
+
+    @Override
+    @Transactional
+    public GroupBookingInterruptionResult interrupt(GroupBookingInterruptionRequest request) {
+        if (request == null || request.bookingIds() == null || request.bookingIds().isEmpty()) {
+            throw DomainException.validation("bookingIds are required");
+        }
+        BookingType expectedType = Enums.requireStrict(
+                BookingType.class,
+                "expectedBookingType",
+                request.expectedBookingType()
+        );
+        String sourceCode = Validations.requireText(
+                request.sourceGroupIncidentCode(),
+                "sourceGroupIncidentCode"
+        );
+        BookingInterruptionReason reason = Enums.requireStrict(
+                BookingInterruptionReason.class,
+                "reason",
+                request.reason()
+        );
+        if (request.staffActorId() <= 0) {
+            throw DomainException.validation("staffActorId must be > 0");
+        }
+        List<Long> ids = request.bookingIds().stream().distinct().sorted().toList();
+        List<Booking> bookings = readBookingPort.lockByIds(ids);
+        if (bookings.size() != ids.size()) {
+            throw DomainException.conflict(
+                    "One or more group booking references no longer exist"
+            );
+        }
+        OffsetDateTime occurredAt = OffsetDateTime.now(clock);
+        List<WriteBookingInterruptionPort.NewGroupInterruption> candidates =
+                new java.util.ArrayList<>();
+        Map<Long, Booking> bookingsById = new HashMap<>();
+        int ignored = 0;
+        for (Booking booking : bookings) {
+            if (booking.type() != expectedType) {
+                throw DomainException.conflict(
+                        "Group interruption contains a booking not owned by " + expectedType
+                );
+            }
+            if (booking.status() != com.gym.booking.domain.BookingStatus.CHECKED_IN
+                    && booking.status() != com.gym.booking.domain.BookingStatus.IN_PROGRESS) {
+                ignored++;
+                continue;
+            }
+            BookingInterruptionDecision decision = BookingInterruptionPolicy.evaluateAbort(
+                    booking,
+                    reason,
+                    occurredAt
+            );
+            candidates.add(new WriteBookingInterruptionPort.NewGroupInterruption(
+                    booking.id(),
+                    booking.code(),
+                    booking.status(),
+                    reason,
+                    decision
+            ));
+            bookingsById.put(booking.id(), booking);
+        }
+        List<WriteBookingInterruptionPort.GroupInterruptedBooking> interrupted =
+                candidates.isEmpty()
+                        ? List.of()
+                        : interruptionPort.abortGroup(
+                                candidates,
+                                sourceCode,
+                                request.staffActorId(),
+                                occurredAt
+                        );
+        if (interrupted.size() != candidates.size()) {
+            throw DomainException.conflict(
+                    "One or more checked-in group bookings changed concurrently"
+            );
+        }
+        Map<Long, WriteBookingInterruptionPort.NewGroupInterruption> candidatesById =
+                candidates.stream().collect(java.util.stream.Collectors.toMap(
+                        WriteBookingInterruptionPort.NewGroupInterruption::bookingId,
+                        java.util.function.Function.identity()
+                ));
+        List<BookingInterruptionRef> results = interrupted.stream()
+                .map(value -> {
+                    WriteBookingInterruptionPort.NewGroupInterruption candidate =
+                            candidatesById.get(value.bookingId());
+                    Booking booking = bookingsById.get(value.bookingId());
+                    recordOutbox(
+                            "BookingInterrupted",
+                            booking,
+                            value.interruptionCode(),
+                            candidate.reason().name(),
+                            candidate.decision(),
+                            occurredAt,
+                            null,
+                            null
+                    );
+                    return new BookingInterruptionRef(
+                            value.interruptionCode(),
+                            value.bookingId(),
+                            value.bookingCode(),
+                            value.status().name(),
+                            candidate.decision().resolution().name(),
+                            candidate.decision().approvalStatus().name(),
+                            candidate.decision().restoration().restorationEligible(),
+                            candidate.decision().restoration().refundEligible(),
+                            candidate.decision().restoration().quotaRestorationEligible()
+                    );
+                })
+                .toList();
+        return new GroupBookingInterruptionResult(results, ignored);
     }
 
     @Override
@@ -223,7 +339,8 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                     currentResource,
                     replacementResource,
                     staffActorId,
-                    occurredAt
+                    occurredAt,
+                    null
             );
             recordEvent(
                     guarded.id(),
@@ -286,7 +403,8 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
         BookingInterruptionDetail detail = interrupt(
                 booking,
                 reason,
-                request.staffActorId()
+                request.staffActorId(),
+                null
         );
         return new BookingInterruptionRef(
                 detail.interruptionCode(),
@@ -413,7 +531,8 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
             BookingResource previousResource,
             BookingResource replacementResource,
             long staffId,
-            OffsetDateTime occurredAt
+            OffsetDateTime occurredAt,
+            String sourceGroupIncidentCode
     ) {
         return interruptionPort.insert(new WriteBookingInterruptionPort.NewInterruption(
                 bookingId,
@@ -424,7 +543,8 @@ class BookingInterruptionCommandService implements ManageBookingInterruptionUseC
                 previousResource,
                 replacementResource,
                 staffId,
-                occurredAt
+                occurredAt,
+                sourceGroupIncidentCode
         ));
     }
 

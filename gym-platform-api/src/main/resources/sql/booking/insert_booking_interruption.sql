@@ -11,7 +11,8 @@ INSERT INTO booking.booking_interruption (
     replacement_resource_type,
     replacement_resource_id,
     created_by_staff_id,
-    occurred_at
+    occurred_at,
+    source_group_incident_code
 ) VALUES (
     :bookingId,
     :reason,
@@ -25,6 +26,7 @@ INSERT INTO booking.booking_interruption (
     :replacementResourceType,
     :replacementResourceId,
     :createdByStaffId,
-    :occurredAt
+    :occurredAt,
+    :sourceGroupIncidentCode
 )
 RETURNING interruption_code, created_at

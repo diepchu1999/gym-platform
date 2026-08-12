@@ -157,6 +157,7 @@ OPEN_FOR_BOOKING -> FULL
 FULL -> OPEN_FOR_BOOKING
 OPEN_FOR_BOOKING -> ONGOING -> COMPLETED
 FULL -> ONGOING -> COMPLETED
+ONGOING -> ABORTED
 SCHEDULED -> CANCELLED
 OPEN_FOR_BOOKING -> CANCELLED
 FULL -> CANCELLED
@@ -164,6 +165,21 @@ FULL -> CANCELLED
 
 `FULL -> OPEN_FOR_BOOKING` xảy ra khi một booking được huỷ và slot được hoàn
 trước khi lớp bắt đầu.
+`ABORTED` là terminal và chỉ dùng khi một incident BR-058 kết thúc lớp đã bắt
+đầu. Các booking đã check-in chuyển `ABORTED`; khách chưa check-in được
+gym-cancel theo BR-024. Duyệt hoặc từ chối incident áp dụng nguyên tử cho toàn
+bộ child interruption.
+
+Massage recovery credit có flow:
+
+```text
+AVAILABLE -> CONSUMED
+AVAILABLE -> EXPIRED (sau 30 ngày hoặc khi membership VIP nguồn hết hạn)
+CONSUMED -> AVAILABLE (huỷ hợp lệ khi credit vẫn còn hiệu lực)
+```
+
+Credit được claim trước quota massage tuần. `free_quota_restored_at` bảo đảm
+cùng booking không vừa được hoàn do huỷ vừa sinh thêm credit do interruption.
 
 ## Trạng thái Class Pass
 

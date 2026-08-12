@@ -3,6 +3,10 @@
 Các bộ test tay end-to-end cho gym-platform.
 
 ## File
+- `gym-p12-interruption.postman_collection.json` — P12: incident cấp buổi group
+  class, replay không sinh child lần hai, hàng chờ duyệt nhóm, massage miễn phí
+  cấp recovery credit và massage trả phí đi qua refund P11. Chuẩn bị fixture với
+  booking đã `CHECKED_IN`; booking chưa check-in phải không có interruption.
 - `gym-checkin.postman_collection.json` — Postman Collection v2.1 (đã nhúng sẵn biến + script tự lưu `token`/`nonce`/`membershipCode` + assert kết quả).
 - `gym-contract-order.postman_collection.json` — P3 Chặng A: seed dữ liệu, tạo
   order + contract, replay/conflict idempotency, đọc/search bằng `ORDER_VIEW`, ký

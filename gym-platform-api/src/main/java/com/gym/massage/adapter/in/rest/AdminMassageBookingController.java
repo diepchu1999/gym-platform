@@ -2,14 +2,18 @@ package com.gym.massage.adapter.in.rest;
 
 import com.gym.massage.adapter.in.rest.request.CancelMassageBookingRequest;
 import com.gym.massage.adapter.in.rest.request.CreateMassageBookingRequest;
+import com.gym.massage.adapter.in.rest.request.InterruptMassageBookingRequest;
 import com.gym.massage.adapter.in.rest.response.MassageBookingCancellationResponse;
 import com.gym.massage.adapter.in.rest.response.MassageBookingResponse;
+import com.gym.massage.adapter.in.rest.response.MassageBookingInterruptionResponse;
 import com.gym.massage.application.command.CancelMassageBookingCommand;
 import com.gym.massage.application.command.CreateMassageBookingCommand;
 import com.gym.massage.application.command.MassageBookingActionCommand;
+import com.gym.massage.application.command.InterruptMassageBookingCommand;
 import com.gym.massage.application.port.in.CancelMassageBookingUseCase;
 import com.gym.massage.application.port.in.CreateMassageBookingUseCase;
 import com.gym.massage.application.port.in.ManageMassageBookingLifecycleUseCase;
+import com.gym.massage.application.port.in.InterruptMassageBookingUseCase;
 import com.gym.massage.application.view.MassageBookingDetail;
 import com.gym.shared.api.ApiResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,15 +30,18 @@ class AdminMassageBookingController {
     private final CreateMassageBookingUseCase createBooking;
     private final ManageMassageBookingLifecycleUseCase lifecycle;
     private final CancelMassageBookingUseCase cancelBooking;
+    private final InterruptMassageBookingUseCase interruptBooking;
 
     AdminMassageBookingController(
             CreateMassageBookingUseCase createBooking,
             ManageMassageBookingLifecycleUseCase lifecycle,
-            CancelMassageBookingUseCase cancelBooking
+            CancelMassageBookingUseCase cancelBooking,
+            InterruptMassageBookingUseCase interruptBooking
     ) {
         this.createBooking = createBooking;
         this.lifecycle = lifecycle;
         this.cancelBooking = cancelBooking;
+        this.interruptBooking = interruptBooking;
     }
 
     @PostMapping
@@ -102,6 +109,25 @@ class AdminMassageBookingController {
                 "MASSAGE_BOOKING_COMPLETED",
                 "Massage booking completed",
                 lifecycle.complete(action(bookingCode, jwt))
+        );
+    }
+
+    @PostMapping("/{bookingCode}/interrupt")
+    ApiResponse<MassageBookingInterruptionResponse> interrupt(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String bookingCode,
+            @RequestBody InterruptMassageBookingRequest request
+    ) {
+        return ApiResponse.success(
+                "MASSAGE_BOOKING_INTERRUPTED",
+                "Massage booking interruption recorded",
+                MassageBookingInterruptionResponse.fromDomain(interruptBooking.handle(
+                        InterruptMassageBookingCommand.from(
+                                bookingCode,
+                                request.reason(),
+                                jwt.getSubject()
+                        )
+                ))
         );
     }
 

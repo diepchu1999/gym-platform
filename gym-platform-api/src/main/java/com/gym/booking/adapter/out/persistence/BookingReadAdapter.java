@@ -3,6 +3,7 @@ package com.gym.booking.adapter.out.persistence;
 import com.gym.booking.api.BookingRef;
 import com.gym.booking.api.BookingInterruptionRecoveryRef;
 import com.gym.booking.api.MemberBookingRef;
+import com.gym.booking.api.GroupInterruptionRecoverySummaryRef;
 import com.gym.booking.application.port.out.ReadBookingPort;
 import com.gym.booking.domain.Booking;
 import com.gym.booking.domain.BookingResourceType;
@@ -67,6 +68,18 @@ class BookingReadAdapter implements ReadBookingPort {
                 sql.load(BookingSqlPaths.FIND_REFS_BY_IDS),
                 new MapSqlParameterSource("bookingIds", bookingIds),
                 BookingRowMappers.BOOKING_REF
+        );
+    }
+
+    @Override
+    public List<Booking> lockByIds(Collection<Long> bookingIds) {
+        if (bookingIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(BookingSqlPaths.LOCK_BY_IDS),
+                new MapSqlParameterSource("bookingIds", bookingIds),
+                BookingRowMappers.BOOKING
         );
     }
 
@@ -226,6 +239,54 @@ class BookingReadAdapter implements ReadBookingPort {
     }
 
     @Override
+    public List<BookingInterruptionRecoveryRef> findInterruptionsByGroupIncident(
+            String incidentCode
+    ) {
+        return jdbc.query(
+                sql.load(BookingSqlPaths.FIND_INTERRUPTION_BY_GROUP),
+                new MapSqlParameterSource("incidentCode", incidentCode),
+                BookingReadAdapter::interruptionRecovery
+        );
+    }
+
+    @Override
+    public PageResponse<GroupInterruptionRecoverySummaryRef> findGroupInterruptionPage(
+            long branchId,
+            String approvalStatus,
+            int pageIndex,
+            int size
+    ) {
+        record Row(GroupInterruptionRecoverySummaryRef value, long total) {
+        }
+        List<Row> rows = jdbc.query(
+                sql.load(BookingSqlPaths.FIND_GROUP_INTERRUPTION_PAGE),
+                new MapSqlParameterSource()
+                        .addValue("branchId", branchId, Types.BIGINT)
+                        .addValue("approvalStatus", approvalStatus, Types.VARCHAR)
+                        .addValue("size", size, Types.INTEGER)
+                        .addValue("offset", (long) pageIndex * size, Types.BIGINT),
+                (rs, rowNum) -> new Row(
+                        new GroupInterruptionRecoverySummaryRef(
+                                Rows.string(rs, "incident_code"),
+                                Rows.longValue(rs, "branch_id"),
+                                Rows.string(rs, "approval_status"),
+                                Rows.intValue(rs, "affected_bookings"),
+                                Rows.intValue(rs, "pending_bookings"),
+                                Rows.dateTime(rs, "occurred_at")
+                        ),
+                        Rows.longValue(rs, "total_count")
+                )
+        );
+        long total = rows.isEmpty() ? 0 : rows.getFirst().total();
+        return PageResponse.ofPageIndex(
+                rows.stream().map(Row::value).toList(),
+                total,
+                pageIndex,
+                size
+        );
+    }
+
+    @Override
     public PageResponse<BookingInterruptionRecoveryRef> findInterruptionPage(
             long branchId,
             String approvalStatus,
@@ -330,7 +391,8 @@ class BookingReadAdapter implements ReadBookingPort {
                 Rows.longOrNull(rs, "reviewed_by_staff_id"),
                 Rows.dateTime(rs, "occurred_at"),
                 Rows.dateTime(rs, "reviewed_at"),
-                Rows.string(rs, "decision_reason")
+                Rows.string(rs, "decision_reason"),
+                Rows.string(rs, "source_group_incident_code")
         );
     }
 }

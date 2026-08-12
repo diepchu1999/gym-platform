@@ -48,6 +48,18 @@ booking massage trả phí.
   tuần sau.
 - Nếu có nhiều membership VIP cùng hiệu lực, lấy mức cao nhất, không cộng dồn.
 
+## Lượt bù BR-069
+
+Khi quản lý duyệt interruption của booking miễn phí, hệ thống không sửa counter
+tuần cũ mà cấp một `massage_recovery_credit` dùng một lần. Credit hết hạn tại mốc
+sớm hơn giữa 30 ngày từ lúc duyệt và ngày hết hạn membership VIP nguồn. Booking
+tiếp theo claim credit bằng guarded update trước khi thử trừ quota tuần; hai
+request không thể tiêu cùng một credit.
+
+`free_quota_restored_at` là dấu claim chung cho cả huỷ hợp lệ và interruption.
+Nếu đường huỷ đã phục hồi entitlement thì đường duyệt không thể cấp thêm credit.
+Booking trả phí không có credit và tiếp tục qua refund P11.
+
 ## Tài nguyên và race condition
 
 Mỗi booking tạo đồng thời hai resource slot:
@@ -71,6 +83,9 @@ thầm chuyển sang booking trả phí.
 3. Hệ thống trừ một lượt, tạo booking `CONFIRMED` cùng hai resource slot và ghi
    ledger massage trong một transaction.
 4. Check-in, start, complete hoặc huỷ đều đi qua action của module massage.
+
+5. Nếu booking đã dùng recovery credit thì credit được claim trước quota tuần;
+   nếu booking này bị huỷ hợp lệ, credit chỉ được mở lại khi chưa hết hạn.
 
 ### Trả phí
 
@@ -106,6 +121,7 @@ khác mà không bị ownership check chặn nhầm.
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/no-show`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/start`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/complete`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/interrupt`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-member-request`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-by-gym`
 - `POST /api/v1/admin/orders/massage-purchase`

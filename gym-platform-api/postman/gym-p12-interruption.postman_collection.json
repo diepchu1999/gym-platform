@@ -1,0 +1,96 @@
+{
+  "info": {
+    "name": "Gym Platform - P12 Group Class and Massage Interruption",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api/v1/admin" },
+    { "key": "token", "value": "" },
+    { "key": "branchCode", "value": "HCM-01" },
+    { "key": "classSessionCode", "value": "GCS-000001" },
+    { "key": "classIncidentCode", "value": "GCI-000001" },
+    { "key": "massageFreeBookingCode", "value": "BKG-000001" },
+    { "key": "massagePaidBookingCode", "value": "BKG-000002" },
+    { "key": "massageInterruptionCode", "value": "INT-000001" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Group class incident",
+      "item": [
+        {
+          "name": "Record one incident for the whole class",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"FACILITY_INCIDENT\"\n}" },
+            "url": "{{baseUrl}}/group-classes/sessions/{{classSessionCode}}/interrupt",
+            "description": "Fixture: ONGOING session with checked-in and non-checked-in members. Only checked-in bookings receive interruptions."
+          }
+        },
+        {
+          "name": "Replay does not create a second batch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"FACILITY_INCIDENT\"\n}" },
+            "url": "{{baseUrl}}/group-classes/sessions/{{classSessionCode}}/interrupt"
+          }
+        },
+        {
+          "name": "List grouped approval queue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/class-session-interruptions?branchCode={{branchCode}}&approvalStatus=PENDING_APPROVAL&page=1&size=20"
+          }
+        },
+        {
+          "name": "Approve all affected members atomically",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Facility incident verified by branch manager\"\n}" },
+            "url": "{{baseUrl}}/class-session-interruptions/{{classIncidentCode}}/approve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Massage incident",
+      "item": [
+        {
+          "name": "Interrupt free massage after check-in",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"FACILITY_INCIDENT\"\n}" },
+            "url": "{{baseUrl}}/massage/bookings/{{massageFreeBookingCode}}/interrupt",
+            "description": "Approval creates one recovery credit instead of changing a past weekly counter."
+          }
+        },
+        {
+          "name": "Approve free massage recovery",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Facility incident verified\"\n}" },
+            "url": "{{baseUrl}}/booking-interruptions/{{massageInterruptionCode}}/approve"
+          }
+        },
+        {
+          "name": "Interrupt paid massage after check-in",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"STAFF_NEGLIGENCE_SERIOUS_INJURY\"\n}" },
+            "url": "{{baseUrl}}/massage/bookings/{{massagePaidBookingCode}}/interrupt",
+            "description": "Approval follows P11 manual refund and never grants a massage credit."
+          }
+        }
+      ]
+    }
+  ]
+}

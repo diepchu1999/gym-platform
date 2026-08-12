@@ -12,19 +12,18 @@ public final class BookingActionRoutingPolicy {
                 || bookingType == BookingType.PRIVATE_ROOM
                 || bookingType == BookingType.MASSAGE) {
             throw DomainException.validation(
-                    bookingType + " booking actions must use the "
+                    bookingType + " booking actions must use "
                             + owningEndpoint(bookingType)
-                            + " endpoints"
             );
         }
     }
 
     private static String owningEndpoint(BookingType bookingType) {
         return switch (bookingType) {
-            case GROUP_CLASS -> "group-class";
-            case PT -> "PT";
-            case PRIVATE_ROOM -> "private-room";
-            case MASSAGE -> "massage";
+            case GROUP_CLASS -> "the /api/v1/admin/group-classes endpoints";
+            case PT -> "the /api/v1/admin/pt/bookings endpoints";
+            case PRIVATE_ROOM -> "the /api/v1/admin/private-rooms/bookings endpoints";
+            case MASSAGE -> "the /api/v1/admin/massage/bookings endpoints";
             default -> throw new IllegalArgumentException(
                     "No owning endpoint for generic booking type: " + bookingType
             );

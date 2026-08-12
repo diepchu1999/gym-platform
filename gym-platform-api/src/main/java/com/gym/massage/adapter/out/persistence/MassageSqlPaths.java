@@ -33,6 +33,14 @@ final class MassageSqlPaths {
     static final String CLAIM_PAYMENT_ORDER =
             "sql/massage/claim_payment_order.sql";
     static final String RESTORE_FREE_QUOTA = "sql/massage/restore_free_quota.sql";
+    static final String CONSUME_RECOVERY_CREDIT =
+            "sql/massage/consume_recovery_credit.sql";
+    static final String GRANT_RECOVERY_CREDIT =
+            "sql/massage/grant_recovery_credit.sql";
+    static final String FIND_RECOVERY_CREDIT_BY_SOURCE =
+            "sql/massage/find_recovery_credit_by_source_booking.sql";
+    static final String EXISTS_AVAILABLE_RECOVERY_CREDIT =
+            "sql/massage/exists_available_recovery_credit.sql";
 
     private MassageSqlPaths() {
     }

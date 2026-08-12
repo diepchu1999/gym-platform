@@ -192,6 +192,39 @@ class MassageBookingCommandServiceTests {
     }
 
     @Test
+    void consumesRecoveryCreditBeforeAvailableWeeklyQuota() {
+        OffsetDateTime vipValidTo = START.plusDays(45);
+        when(entitlementDirectory.findMassageEntitlement(MEMBER.id(), START))
+                .thenReturn(new MassageEntitlementRef(true, 3, 77L, vipValidTo));
+        when(readPort.existsAvailableRecoveryCredit(MEMBER.id(), START)).thenReturn(true);
+        when(writePort.upsertWeeklyUsage(MEMBER.id(), WEEK, 3)).thenReturn(balance(0));
+        when(bookingProvisioning.createConfirmedWithEntitlement(any()))
+                .thenReturn(new BookingRef(13L, "BKG-000013", "CONFIRMED"));
+        when(writePort.consumeRecoveryCredit(
+                MEMBER.id(),
+                13L,
+                START,
+                OffsetDateTime.parse("2026-08-08T03:00:00Z")
+        ))
+                .thenReturn(Optional.of(new WriteMassagePort.ConsumedRecoveryCredit(
+                        88L,
+                        "MRC-000088",
+                        77L,
+                        vipValidTo
+                )));
+        stubCreatedBooking(13L, "BKG-000013", true, BigDecimal.ZERO, null);
+
+        service.handle(command());
+
+        ArgumentCaptor<WriteMassagePort.NewMassageBooking> booking =
+                ArgumentCaptor.forClass(WriteMassagePort.NewMassageBooking.class);
+        verify(writePort).insertBooking(booking.capture());
+        assertEquals(88L, booking.getValue().recoveryCreditId());
+        assertEquals(null, booking.getValue().weeklyUsageId());
+        verify(writePort, never()).consumeFreeQuota(anyLong());
+    }
+
+    @Test
     void createsPendingPaymentWithoutConsumingQuotaWhenWeekIsExhausted() {
         when(entitlementDirectory.findMassageEntitlement(MEMBER.id(), START))
                 .thenReturn(new MassageEntitlementRef(true, 3));

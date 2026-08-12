@@ -132,10 +132,15 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
                 period.startTime()
         );
         LocalDate weekStart = MassageQuotaWeek.fromBookingStart(period.startTime());
+        boolean recoveryCreditExpected = readPort.existsAvailableRecoveryCredit(
+                member.id(),
+                period.startTime()
+        );
         boolean expectedFree = expectsFreeQuota(
                 member.id(),
                 weekStart,
-                entitlement
+                entitlement,
+                recoveryCreditExpected
         );
         WriteMassagePort.WeeklyUsageBalance usage = entitlement.vip()
                 ? writePort.upsertWeeklyUsage(
@@ -154,7 +159,9 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
                         massageStaff,
                         period,
                         actor,
-                        requireUsage(usage, service)
+                        usage,
+                        entitlement,
+                        recoveryCreditExpected
                 )
                 : createPaidBooking(
                         member,
@@ -174,6 +181,9 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
                         created.freeQuotaUsed(),
                         created.paidAmount(),
                         created.weeklyUsageId(),
+                        created.recoveryCreditId(),
+                        created.sourceVipMembershipId(),
+                        created.sourceVipValidTo(),
                         service.currency()
                 )
         );
@@ -195,8 +205,12 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
     private boolean expectsFreeQuota(
             long memberId,
             LocalDate weekStart,
-            MassageEntitlementRef entitlement
+            MassageEntitlementRef entitlement,
+            boolean recoveryCreditExpected
     ) {
+        if (recoveryCreditExpected) {
+            return true;
+        }
         if (!entitlement.vip() || entitlement.freeSessionsPerWeek() <= 0) {
             return false;
         }
@@ -216,28 +230,14 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
             StaffRef massageStaff,
             MassageBookingPeriod period,
             StaffPrincipalRef actor,
-            WriteMassagePort.WeeklyUsageBalance usage
+            WriteMassagePort.WeeklyUsageBalance usage,
+            MassageEntitlementRef entitlement,
+            boolean recoveryCreditExpected
     ) {
-        if (writePort.consumeFreeQuota(usage.id()) == 0) {
-            WriteMassagePort.WeeklyUsageBalance current = writePort.lockWeeklyUsage(usage.id())
-                    .orElseThrow(() -> DomainException.conflict(
-                            "Massage weekly quota disappeared during booking"
-                    ));
-            throw DomainException.conflict(
-                    "Massage free quota changed concurrently; "
-                            + current.remaining()
-                            + " free sessions remain for week "
-                            + current.weekStart()
-                            + ". Retry will cost "
-                            + service.price().toPlainString()
-                            + " "
-                            + service.currency()
-                            + " for service "
-                            + service.name()
-                            + " ("
-                            + service.code()
-                            + ")"
-            );
+        WriteMassagePort.WeeklyUsageBalance requiredUsage = null;
+        if (!recoveryCreditExpected) {
+            requiredUsage = requireUsage(usage, service);
+            consumeWeeklyQuota(requiredUsage, service);
         }
         BookingRef booking = bookingProvisioning.createConfirmedWithEntitlement(
                 new ConfirmedBookingRequest(
@@ -252,12 +252,68 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
                         actor.id()
                 )
         );
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        java.util.Optional<WriteMassagePort.ConsumedRecoveryCredit> credit =
+                writePort.consumeRecoveryCredit(
+                        member.id(),
+                        booking.id(),
+                        period.startTime(),
+                        now
+                );
+        if (credit.isPresent()) {
+            WriteMassagePort.ConsumedRecoveryCredit consumed = credit.get();
+            return new CreatedBooking(
+                    booking.id(),
+                    booking.code(),
+                    true,
+                    BigDecimal.ZERO,
+                    null,
+                    consumed.id(),
+                    consumed.sourceVipMembershipId(),
+                    consumed.sourceVipValidTo()
+            );
+        }
+        if (requiredUsage == null) {
+            requiredUsage = requireUsage(usage, service);
+            consumeWeeklyQuota(requiredUsage, service);
+        }
         return new CreatedBooking(
                 booking.id(),
                 booking.code(),
                 true,
                 BigDecimal.ZERO,
-                usage.id()
+                requiredUsage.id(),
+                null,
+                entitlement.sourceMembershipId(),
+                entitlement.sourceMembershipValidTo()
+        );
+    }
+
+    private void consumeWeeklyQuota(
+            WriteMassagePort.WeeklyUsageBalance usage,
+            ReadMassagePort.MassageServiceSource service
+    ) {
+        if (writePort.consumeFreeQuota(usage.id()) != 0) {
+            return;
+        }
+        WriteMassagePort.WeeklyUsageBalance current = writePort.lockWeeklyUsage(usage.id())
+                .orElseThrow(() -> DomainException.conflict(
+                        "Massage weekly quota disappeared during booking"
+                ));
+        throw DomainException.conflict(
+                "Massage free quota changed concurrently; "
+                        + current.remaining()
+                        + " free sessions remain for week "
+                        + current.weekStart()
+                        + ". Retry will cost "
+                        + service.price().toPlainString()
+                        + " "
+                        + service.currency()
+                        + " for service "
+                        + service.name()
+                        + " ("
+                        + service.code()
+                        + ")"
         );
     }
 
@@ -293,6 +349,9 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
                 booking.code(),
                 false,
                 service.price(),
+                null,
+                null,
+                null,
                 null
         );
     }
@@ -450,7 +509,10 @@ class MassageBookingCommandService implements CreateMassageBookingUseCase {
             String bookingCode,
             boolean freeQuotaUsed,
             BigDecimal paidAmount,
-            Long weeklyUsageId
+            Long weeklyUsageId,
+            Long recoveryCreditId,
+            Long sourceVipMembershipId,
+            OffsetDateTime sourceVipValidTo
     ) {
     }
 }

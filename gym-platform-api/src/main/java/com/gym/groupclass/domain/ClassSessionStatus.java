@@ -6,5 +6,6 @@ public enum ClassSessionStatus {
     FULL,
     ONGOING,
     COMPLETED,
-    CANCELLED
+    CANCELLED,
+    ABORTED
 }

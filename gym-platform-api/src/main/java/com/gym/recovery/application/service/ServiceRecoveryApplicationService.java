@@ -7,6 +7,8 @@ import com.gym.booking.api.BookingInterruptionRecoveryRef;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.groupclass.api.GroupClassApprovedRestoration;
+import com.gym.groupclass.api.GroupClassIncidentDirectory;
+import com.gym.groupclass.api.GroupClassIncidentRef;
 import com.gym.massage.api.MassageApprovedRecovery;
 import com.gym.member.api.MemberDirectory;
 import com.gym.member.api.MemberRef;
@@ -19,6 +21,7 @@ import com.gym.recovery.application.port.in.ManageServiceRecoveryUseCase;
 import com.gym.recovery.application.port.in.QueryServiceRecoveryUseCase;
 import com.gym.recovery.application.view.InterruptionRecoveryView;
 import com.gym.recovery.application.view.RefundView;
+import com.gym.recovery.application.view.GroupInterruptionRecoveryView;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.api.PageResponse;
@@ -31,6 +34,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Map;
+import java.util.List;
 
 @Service
 class ServiceRecoveryApplicationService implements
@@ -41,6 +45,7 @@ class ServiceRecoveryApplicationService implements
     private final BookingInterruptionRecovery bookingRecovery;
     private final ManualRefundService refundService;
     private final GroupClassApprovedRestoration groupClassRestoration;
+    private final GroupClassIncidentDirectory groupClassIncidents;
     private final PtApprovedRestoration ptRestoration;
     private final PrivateRoomApprovedRecovery privateRoomRecovery;
     private final MassageApprovedRecovery massageRecovery;
@@ -55,6 +60,7 @@ class ServiceRecoveryApplicationService implements
             BookingInterruptionRecovery bookingRecovery,
             ManualRefundService refundService,
             GroupClassApprovedRestoration groupClassRestoration,
+            GroupClassIncidentDirectory groupClassIncidents,
             PtApprovedRestoration ptRestoration,
             PrivateRoomApprovedRecovery privateRoomRecovery,
             MassageApprovedRecovery massageRecovery,
@@ -68,6 +74,7 @@ class ServiceRecoveryApplicationService implements
         this.bookingRecovery = bookingRecovery;
         this.refundService = refundService;
         this.groupClassRestoration = groupClassRestoration;
+        this.groupClassIncidents = groupClassIncidents;
         this.ptRestoration = ptRestoration;
         this.privateRoomRecovery = privateRoomRecovery;
         this.massageRecovery = massageRecovery;
@@ -87,6 +94,7 @@ class ServiceRecoveryApplicationService implements
             String keycloakUserId
     ) {
         BookingInterruptionRecoveryRef before = requireInterruption(interruptionCode);
+        requireStandalone(before);
         BranchRef branch = requireBranch(before.branchId());
         StaffPrincipalRef actor = authorizationService.requireBranchPermission(
                 keycloakUserId,
@@ -94,6 +102,16 @@ class ServiceRecoveryApplicationService implements
                 SecurityPermission.BOOKING_REFUND_APPROVE
         );
         OffsetDateTime now = OffsetDateTime.now(clock);
+        return approveOne(before, branch, actor, reason, now);
+    }
+
+    private InterruptionRecoveryView approveOne(
+            BookingInterruptionRecoveryRef before,
+            BranchRef branch,
+            StaffPrincipalRef actor,
+            String reason,
+            OffsetDateTime now
+    ) {
         BookingInterruptionRecovery.ReviewResult review = bookingRecovery.approve(
                 before.interruptionCode(), actor.id(), reason, now
         );
@@ -132,17 +150,28 @@ class ServiceRecoveryApplicationService implements
             String keycloakUserId
     ) {
         BookingInterruptionRecoveryRef before = requireInterruption(interruptionCode);
+        requireStandalone(before);
         BranchRef branch = requireBranch(before.branchId());
         StaffPrincipalRef actor = authorizationService.requireBranchPermission(
                 keycloakUserId,
                 branch.code(),
                 SecurityPermission.BOOKING_REFUND_APPROVE
         );
+        return rejectOne(before, branch, actor, reason, OffsetDateTime.now(clock));
+    }
+
+    private InterruptionRecoveryView rejectOne(
+            BookingInterruptionRecoveryRef before,
+            BranchRef branch,
+            StaffPrincipalRef actor,
+            String reason,
+            OffsetDateTime now
+    ) {
         BookingInterruptionRecovery.ReviewResult review = bookingRecovery.reject(
                 before.interruptionCode(),
                 actor.id(),
                 reason,
-                OffsetDateTime.now(clock)
+                now
         );
         if (review.claimed()) {
             auditInterruption(
@@ -154,6 +183,48 @@ class ServiceRecoveryApplicationService implements
             );
         }
         return toView(review.interruption(), branch, null);
+    }
+
+    @Override
+    @Transactional
+    public GroupInterruptionRecoveryView approveGroup(
+            String incidentCode,
+            String reason,
+            String keycloakUserId
+    ) {
+        GroupContext context = requireGroupContext(incidentCode, keycloakUserId);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        List<InterruptionRecoveryView> views = context.interruptions().stream()
+                .map(value -> approveOne(
+                        value,
+                        context.branch(),
+                        context.actor(),
+                        reason,
+                        now
+                ))
+                .toList();
+        return groupView(context.incident(), context.branch(), views);
+    }
+
+    @Override
+    @Transactional
+    public GroupInterruptionRecoveryView rejectGroup(
+            String incidentCode,
+            String reason,
+            String keycloakUserId
+    ) {
+        GroupContext context = requireGroupContext(incidentCode, keycloakUserId);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        List<InterruptionRecoveryView> views = context.interruptions().stream()
+                .map(value -> rejectOne(
+                        value,
+                        context.branch(),
+                        context.actor(),
+                        reason,
+                        now
+                ))
+                .toList();
+        return groupView(context.incident(), context.branch(), views);
     }
 
     @Override
@@ -239,6 +310,83 @@ class ServiceRecoveryApplicationService implements
 
     @Override
     @Transactional(readOnly = true)
+    public GroupInterruptionRecoveryView getGroupInterruption(
+            String incidentCode,
+            String keycloakUserId
+    ) {
+        GroupClassIncidentRef incident = requireGroupIncident(incidentCode);
+        BranchRef branch = requireBranch(incident.branchId());
+        authorizationService.requireBranchPermission(
+                keycloakUserId,
+                branch.code(),
+                SecurityPermission.BOOKING_REFUND_APPROVE
+        );
+        List<InterruptionRecoveryView> children = bookingRecovery
+                .findByGroupIncidentCode(incident.incidentCode())
+                .stream()
+                .map(value -> toView(
+                        value,
+                        branch,
+                        findRefund(value.interruptionCode())
+                ))
+                .toList();
+        return groupView(incident, branch, children);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<GroupInterruptionRecoveryView> findGroupInterruptions(
+            String branchCode,
+            String approvalStatus,
+            int pageIndex,
+            int size,
+            String keycloakUserId
+    ) {
+        BranchRef branch = requireBranch(branchCode);
+        authorizationService.requireBranchPermission(
+                keycloakUserId,
+                branch.code(),
+                SecurityPermission.BOOKING_REFUND_APPROVE
+        );
+        var page = bookingRecovery.findGroupPage(
+                branch.id(),
+                approvalStatus == null ? PENDING_APPROVAL : approvalStatus,
+                pageIndex,
+                size
+        );
+        Map<String, GroupClassIncidentRef> incidents = groupClassIncidents.findByCodes(
+                        page.items().stream()
+                                .map(com.gym.booking.api.GroupInterruptionRecoverySummaryRef::incidentCode)
+                                .toList()
+                )
+                .stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        GroupClassIncidentRef::incidentCode,
+                        java.util.function.Function.identity()
+                ));
+        return page.map(summary -> {
+            GroupClassIncidentRef incident = incidents.get(summary.incidentCode());
+            if (incident == null) {
+                throw DomainException.conflict(
+                        "Group-class incident reference is missing: " + summary.incidentCode()
+                );
+            }
+            return new GroupInterruptionRecoveryView(
+                    incident.incidentCode(),
+                    incident.classSessionCode(),
+                    branch.code(),
+                    incident.reason(),
+                    summary.approvalStatus(),
+                    summary.affectedBookings(),
+                    summary.pendingBookings(),
+                    incident.occurredAt(),
+                    List.of()
+            );
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public RefundView getRefund(String code, String keycloakUserId) {
         ManualRefundRef refund = requireRefund(code);
         BranchRef branch = requireBranch(refund.branchId());
@@ -314,11 +462,82 @@ class ServiceRecoveryApplicationService implements
                     interruption.bookingId(), restoredAt
             );
             case "MASSAGE" -> massageRecovery.restoreQuota(
-                    interruption.bookingId(), restoredAt
+                    interruption.bookingId(),
+                    interruption.interruptionCode(),
+                    restoredAt
             );
             default -> throw DomainException.conflict(
                     "Unsupported booking type for approved entitlement restoration: "
                             + interruption.bookingType()
+            );
+        }
+    }
+
+    private GroupContext requireGroupContext(
+            String incidentCode,
+            String keycloakUserId
+    ) {
+        GroupClassIncidentRef incident = requireGroupIncident(incidentCode);
+        BranchRef branch = requireBranch(incident.branchId());
+        StaffPrincipalRef actor = authorizationService.requireBranchPermission(
+                keycloakUserId,
+                branch.code(),
+                SecurityPermission.BOOKING_REFUND_APPROVE
+        );
+        List<BookingInterruptionRecoveryRef> interruptions = bookingRecovery
+                .findByGroupIncidentCode(incident.incidentCode());
+        return new GroupContext(incident, branch, actor, interruptions);
+    }
+
+    private GroupClassIncidentRef requireGroupIncident(String code) {
+        return groupClassIncidents.findByCode(code)
+                .orElseThrow(() -> DomainException.notFound(
+                        "Class-session incident not found: " + code
+                ));
+    }
+
+    private GroupInterruptionRecoveryView groupView(
+            GroupClassIncidentRef incident,
+            BranchRef branch,
+            List<InterruptionRecoveryView> children
+    ) {
+        long pending = children.stream()
+                .filter(value -> PENDING_APPROVAL.equals(value.approvalStatus()))
+                .count();
+        String status;
+        if (children.isEmpty() || pending == children.size()) {
+            status = PENDING_APPROVAL;
+        } else if (children.stream().allMatch(
+                value -> "APPROVED".equals(value.approvalStatus())
+        )) {
+            status = "APPROVED";
+        } else if (children.stream().allMatch(
+                value -> "REJECTED".equals(value.approvalStatus())
+        )) {
+            status = "REJECTED";
+        } else {
+            status = "MIXED";
+        }
+        return new GroupInterruptionRecoveryView(
+                incident.incidentCode(),
+                incident.classSessionCode(),
+                branch.code(),
+                incident.reason(),
+                status,
+                children.size(),
+                Math.toIntExact(pending),
+                incident.occurredAt(),
+                children
+        );
+    }
+
+    private static void requireStandalone(BookingInterruptionRecoveryRef interruption) {
+        if (interruption.sourceGroupIncidentCode() != null) {
+            throw DomainException.validation(
+                    "Booking interruption " + interruption.interruptionCode()
+                            + " belongs to class-session incident "
+                            + interruption.sourceGroupIncidentCode()
+                            + "; review it through the class-session incident endpoint"
             );
         }
     }
@@ -453,5 +672,13 @@ class ServiceRecoveryApplicationService implements
     }
 
     private record RefundQuote(long orderId, BigDecimal amount, String currency) {
+    }
+
+    private record GroupContext(
+            GroupClassIncidentRef incident,
+            BranchRef branch,
+            StaffPrincipalRef actor,
+            List<BookingInterruptionRecoveryRef> interruptions
+    ) {
     }
 }
