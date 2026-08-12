@@ -1,6 +1,8 @@
 package com.gym.groupclass.adapter.out.persistence;
 
 import com.gym.groupclass.application.port.out.ReadGroupClassPort;
+import com.gym.groupclass.api.GroupClassBookingEnrichmentRef;
+import com.gym.groupclass.api.MemberClassPassEntitlementRef;
 import com.gym.groupclass.domain.ClassPass;
 import com.gym.shared.api.PageResponse;
 import com.gym.shared.persistence.Rows;
@@ -11,6 +13,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
+import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -139,6 +143,48 @@ class GroupClassReadAdapter implements ReadGroupClassPort {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public List<GroupClassBookingEnrichmentRef> findBookingRefsByBookingIds(
+            Collection<Long> bookingIds
+    ) {
+        if (bookingIds == null || bookingIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(GroupClassSqlPaths.FIND_BOOKING_REFS_BY_BOOKING_IDS),
+                new MapSqlParameterSource("bookingIds", bookingIds),
+                (rs, rowNum) -> new GroupClassBookingEnrichmentRef(
+                        Rows.longValue(rs, "booking_id"),
+                        Rows.string(rs, "session_code"),
+                        Rows.string(rs, "class_type_code"),
+                        Rows.string(rs, "class_type_name")
+                )
+        );
+    }
+
+    @Override
+    public List<MemberClassPassEntitlementRef> findActiveMemberPasses(
+            long memberId,
+            OffsetDateTime at
+    ) {
+        return jdbc.query(
+                sql.load(GroupClassSqlPaths.FIND_ACTIVE_MEMBER_PASSES),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("at", at, Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new MemberClassPassEntitlementRef(
+                        Rows.string(rs, "pass_code"),
+                        Rows.string(rs, "class_type_code"),
+                        Rows.string(rs, "class_type_name"),
+                        Rows.intValue(rs, "total_sessions"),
+                        Rows.intValue(rs, "remaining_sessions"),
+                        Rows.dateTime(rs, "valid_from"),
+                        Rows.dateTime(rs, "valid_to"),
+                        Rows.string(rs, "status")
+                )
+        );
     }
 
     @Override

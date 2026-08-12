@@ -84,6 +84,14 @@
       "clientRole" : false,
       "containerId" : "9e85115f-a19a-4b07-8882-c5136ac39852",
       "attributes" : { }
+    }, {
+      "id" : "00000000-0000-0000-0000-000000000010",
+      "name" : "MEMBER",
+      "description" : "Coarse-grained gate for member self-service users",
+      "composite" : false,
+      "clientRole" : false,
+      "containerId" : "9e85115f-a19a-4b07-8882-c5136ac39852",
+      "attributes" : { }
     } ],
     "client" : {
       "realm-management" : [ {
@@ -428,6 +436,21 @@
     "realmRoles" : [ "default-roles-gym-platform", "STAFF" ],
     "notBefore" : 0,
     "groups" : [ ]
+  }, {
+    "id" : "00000000-0000-0000-0000-000000000012",
+    "username" : "service-account-gym-api-provisioning",
+    "enabled" : true,
+    "totp" : false,
+    "emailVerified" : false,
+    "serviceAccountClientId" : "gym-api-provisioning",
+    "disableableCredentialTypes" : [ ],
+    "requiredActions" : [ ],
+    "realmRoles" : [ "default-roles-gym-platform" ],
+    "clientRoles" : {
+      "realm-management" : [ "manage-users" ]
+    },
+    "notBefore" : 0,
+    "groups" : [ ]
   } ],
   "scopeMappings" : [ {
     "clientScope" : "offline_access",
@@ -640,7 +663,7 @@
     "consentRequired" : false,
     "standardFlowEnabled" : true,
     "implicitFlowEnabled" : false,
-    "directAccessGrantsEnabled" : true,
+    "directAccessGrantsEnabled" : false,
     "serviceAccountsEnabled" : false,
     "publicClient" : true,
     "frontchannelLogout" : true,
@@ -673,6 +696,37 @@
     "nodeReRegistrationTimeout" : -1,
     "defaultClientScopes" : [ "web-origins", "acr", "profile", "roles", "basic", "email" ],
     "optionalClientScopes" : [ "address", "phone", "offline_access", "organization", "microprofile-jwt" ]
+  }, {
+    "id" : "00000000-0000-0000-0000-000000000011",
+    "clientId" : "gym-api-provisioning",
+    "name" : "Gym API Member Provisioning",
+    "description" : "Confidential service account limited to Keycloak user provisioning",
+    "surrogateAuthRequired" : false,
+    "enabled" : true,
+    "alwaysDisplayInConsole" : false,
+    "clientAuthenticatorType" : "client-secret",
+    "secret" : "${KEYCLOAK_PROVISIONING_CLIENT_SECRET}",
+    "redirectUris" : [ ],
+    "webOrigins" : [ ],
+    "notBefore" : 0,
+    "bearerOnly" : false,
+    "consentRequired" : false,
+    "standardFlowEnabled" : false,
+    "implicitFlowEnabled" : false,
+    "directAccessGrantsEnabled" : false,
+    "serviceAccountsEnabled" : true,
+    "publicClient" : false,
+    "frontchannelLogout" : false,
+    "protocol" : "openid-connect",
+    "attributes" : {
+      "client_credentials.use_refresh_token" : "false",
+      "display.on.consent.screen" : "false"
+    },
+    "authenticationFlowBindingOverrides" : { },
+    "fullScopeAllowed" : true,
+    "nodeReRegistrationTimeout" : -1,
+    "defaultClientScopes" : [ "roles", "basic" ],
+    "optionalClientScopes" : [ ]
   }, {
     "id" : "00000000-0000-0000-0000-000000000002",
     "clientId" : "gym-dev-cli",
@@ -1430,7 +1484,8 @@
     "strictTransportSecurity" : "max-age=31536000; includeSubDomains"
   },
   "smtpServer" : { },
-  "eventsEnabled" : false,
+  "eventsEnabled" : true,
+  "eventsExpiration" : 2592000,
   "eventsListeners" : [ "jboss-logging" ],
   "enabledEventTypes" : [ ],
   "adminEventsEnabled" : false,

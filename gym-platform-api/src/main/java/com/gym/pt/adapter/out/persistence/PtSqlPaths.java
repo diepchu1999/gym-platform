@@ -15,6 +15,10 @@ final class PtSqlPaths {
             "sql/pt/find_session_pass_by_source_order_id.sql";
     static final String FIND_PT_BOOKING_BY_BOOKING_ID =
             "sql/pt/find_pt_booking_by_booking_id.sql";
+    static final String FIND_BOOKING_REFS_BY_BOOKING_IDS =
+            "sql/pt/find_booking_refs_by_booking_ids.sql";
+    static final String FIND_ACTIVE_MEMBER_PASSES =
+            "sql/pt/find_active_member_passes.sql";
     static final String HAS_COMPLETED_SESSION = "sql/pt/has_completed_session.sql";
     static final String LIST_TRAINER_AVAILABILITY =
             "sql/pt/list_trainer_availability.sql";

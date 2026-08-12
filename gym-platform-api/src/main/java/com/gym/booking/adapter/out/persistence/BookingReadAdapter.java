@@ -1,6 +1,7 @@
 package com.gym.booking.adapter.out.persistence;
 
 import com.gym.booking.api.BookingRef;
+import com.gym.booking.api.MemberBookingRef;
 import com.gym.booking.application.port.out.ReadBookingPort;
 import com.gym.booking.domain.Booking;
 import com.gym.booking.domain.BookingResourceType;
@@ -79,6 +80,47 @@ class BookingReadAdapter implements ReadBookingPort {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public Optional<MemberBookingRef> findMemberDetail(long memberId, String bookingCode) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BookingSqlPaths.FIND_MEMBER_DETAIL),
+                    new MapSqlParameterSource()
+                            .addValue("memberId", memberId, Types.BIGINT)
+                            .addValue("bookingCode", bookingCode, Types.VARCHAR),
+                    BookingReadAdapter::memberBooking
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public PageResponse<MemberBookingRef> findMemberPage(
+            long memberId,
+            int pageIndex,
+            int size
+    ) {
+        List<MemberBookingRow> rows = jdbc.query(
+                sql.load(BookingSqlPaths.FIND_MEMBER_PAGE),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("size", size, Types.INTEGER)
+                        .addValue("offset", (long) pageIndex * size, Types.BIGINT),
+                (rs, rowNum) -> new MemberBookingRow(
+                        memberBooking(rs, rowNum),
+                        Rows.longValue(rs, "total_count")
+                )
+        );
+        long total = rows.isEmpty() ? 0 : rows.getFirst().total();
+        return PageResponse.ofPageIndex(
+                rows.stream().map(MemberBookingRow::booking).toList(),
+                total,
+                pageIndex,
+                size
+        );
     }
 
     @Override
@@ -197,5 +239,22 @@ class BookingReadAdapter implements ReadBookingPort {
     }
 
     private record SearchRow(BookingListSource booking, long total) {
+    }
+
+    private record MemberBookingRow(MemberBookingRef booking, long total) {
+    }
+
+    private static MemberBookingRef memberBooking(java.sql.ResultSet rs, int rowNum)
+            throws java.sql.SQLException {
+        return new MemberBookingRef(
+                Rows.longValue(rs, "id"),
+                Rows.string(rs, "booking_code"),
+                Rows.string(rs, "booking_type"),
+                Rows.longValue(rs, "branch_id"),
+                Rows.dateTime(rs, "start_time"),
+                Rows.dateTime(rs, "end_time"),
+                Rows.string(rs, "status"),
+                Rows.string(rs, "payment_status")
+        );
     }
 }

@@ -34,8 +34,10 @@ Các bộ test tay end-to-end cho gym-platform.
   notification consumer và task CRM no-show chưa gán, không lộ raw payload.
 
 ## Chuẩn bị
-1. Hạ tầng (Postgres + Keycloak + Redis):
+1. Cấp secret provisioning trước khi dựng Keycloak, rồi khởi động hạ tầng
+   (Postgres + Keycloak + Redis):
    ```bash
+   export KEYCLOAK_PROVISIONING_CLIENT_SECRET='replace-with-a-long-random-local-secret'
    docker compose -f infra/docker/docker-compose.yml up -d postgres keycloak redis
    ```
 2. Tạo một secret KYC cố định cho môi trường local, ví dụ:
@@ -50,6 +52,16 @@ Các bộ test tay end-to-end cho gym-platform.
    ```bash
    export PAYMENT_PROVIDER_MOCK_SECRET='replace-with-the-same-local-secret'
    ```
+   Để test action cấp tài khoản member, app phải nhận lại đúng
+   `KEYCLOAK_PROVISIONING_CLIENT_SECRET` đã cấp cho Keycloak ở bước 1.
+   Realm import chỉ chạy khi Keycloak khởi tạo database mới. Nếu volume Keycloak
+   đã tồn tại từ trước P10.1, hãy import/cấu hình lại realm có role `MEMBER`, client
+   `gym-api-provisioning` và service-account role `realm-management.manage-users`.
+   Đồng thời cấu hình SMTP trong realm; nếu chưa có SMTP, account có thể được tạo
+   và link nhưng Keycloak sẽ không gửi được email `VERIFY_EMAIL`/`UPDATE_PASSWORD`.
+   Kiểm **Realm settings -> Email -> Test connection** trước. Endpoint provisioning
+   trả `setupEmailStatus=RETRY_REQUIRED` nếu account đã link nhưng email chưa gửi;
+   sau khi sửa SMTP, gọi lại đúng endpoint để re-invite.
 3. Chạy app trên `:8080` (IntelliJ: `com.gym.GymPlatformApiApplication`, hoặc `./mvnw spring-boot:run`). Đợi Flyway apply xong.
 4. Import file `.json` vào Postman. Biến nằm ở tab **Variables** của collection (không cần Environment riêng).
 
@@ -617,3 +629,26 @@ không tạo endpoint test-only và không thay đổi dữ liệu nghiệp vụ
    đồng nhất và thiếu member/branch. Cần contract v2 trước khi nối. Khi thêm một
    consumer mới sau này, event cũ đã `PUBLISHED` KHÔNG tự phát lại; mọi backfill
    phải là thao tác riêng có phạm vi và idempotency.
+
+## Chạy Member Self-Service P10.2
+
+1. Bảo đảm member đã được cấp account bằng
+   `POST /api/v1/admin/members/{memberCode}/user-account`, đã hoàn thành
+   `VERIFY_EMAIL` + `UPDATE_PASSWORD`, và account Keycloak chỉ có realm role
+   `MEMBER` (không có `STAFF`).
+2. Trong Postman, cấu hình OAuth 2.0 `Authorization Code (With PKCE)` cho client
+   `gym-member-web`: Auth URL `/realms/gym-platform/protocol/openid-connect/auth`,
+   Access Token URL `/realms/gym-platform/protocol/openid-connect/token`, PKCE
+   `S256`, client authentication không dùng secret. Callback URL phải nằm trong
+   Valid Redirect URIs của client Keycloak. Đăng nhập bằng phone chuẩn hoá hoặc
+   email, lấy token rồi đặt vào collection variable `memberAccessToken`.
+3. Import `gym-member-self-service.postman_collection.json`; điền
+   `expectedMemberCode` và một `otherMemberBookingCode` thực sự thuộc member khác.
+   Chạy folder `1` đến `4`. Query/body cố truyền `memberCode` khác vẫn phải trả
+   profile của JWT owner; path giả và booking của member khác phải trả 404.
+4. Profile chỉ trả trạng thái hướng khách. `INACTIVE`, `SUSPENDED` và
+   `BLACKLISTED` đều phải thành `ACCESS_RESTRICTED`; response tuyệt đối không chứa
+   chuỗi `BLACKLISTED`. Các endpoint khác vẫn đọc được dữ liệu của chính member.
+5. Collection có denylist smoke test, nhưng đây chỉ là lớp chặn lỗi cấu trúc. Vẫn
+   phải review ý nghĩa contract theo checklist self-service trong
+   `security-guideline.md`; một field có tên vô hại vẫn có thể chứa dữ liệu nhạy cảm.

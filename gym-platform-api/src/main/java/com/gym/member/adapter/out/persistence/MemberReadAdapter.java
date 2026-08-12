@@ -44,6 +44,19 @@ class MemberReadAdapter implements ReadMemberPort {
     }
 
     @Override
+    public Optional<Member> getById(long id) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(MemberSqlPaths.GET_MEMBER_BY_ID),
+                    new MapSqlParameterSource("id", id),
+                    MemberRowMappers.MEMBER
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public PageResponse<MemberListItem> search(SearchMembersCriteria criteria) {
         MapSqlParameterSource params = new MapSqlParameterSource()
                 .addValue("status", criteria.status() == null ? null : criteria.status().name(), Types.VARCHAR)
@@ -95,6 +108,20 @@ class MemberReadAdapter implements ReadMemberPort {
             MemberRef memberRef = jdbc.queryForObject(
                     sql.load(MemberSqlPaths.FIND_MEMBER_REF_BY_CODE),
                     new MapSqlParameterSource("code", code),
+                    MemberRowMappers.MEMBER_REF
+            );
+            return Optional.ofNullable(memberRef);
+        } catch (EmptyResultDataAccessException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<MemberRef> findRefByUserAccountId(long userAccountId) {
+        try {
+            MemberRef memberRef = jdbc.queryForObject(
+                    sql.load(MemberSqlPaths.FIND_MEMBER_REF_BY_USER_ACCOUNT_ID),
+                    new MapSqlParameterSource("userAccountId", userAccountId),
                     MemberRowMappers.MEMBER_REF
             );
             return Optional.ofNullable(memberRef);

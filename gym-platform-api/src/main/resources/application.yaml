@@ -32,6 +32,18 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+keycloak:
+  admin:
+    base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8085}
+    realm: ${KEYCLOAK_ADMIN_REALM:gym-platform}
+    client-id: ${KEYCLOAK_PROVISIONING_CLIENT_ID:gym-api-provisioning}
+    # Optional at boot; the provisioning endpoint fails closed when it is absent.
+    client-secret: ${KEYCLOAK_PROVISIONING_CLIENT_SECRET:}
+  member:
+    client-id: ${KEYCLOAK_MEMBER_CLIENT_ID:gym-member-web}
+    setup-redirect-uri: ${KEYCLOAK_MEMBER_SETUP_REDIRECT_URI:http://localhost:5174/account-ready}
+    setup-action-lifespan: ${KEYCLOAK_MEMBER_SETUP_ACTION_LIFESPAN:PT12H}
+
 kyc:
   identity-pepper: ${KYC_IDENTITY_PEPPER:}
 

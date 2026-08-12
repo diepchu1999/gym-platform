@@ -3,6 +3,8 @@ package com.gym.booking.application.service;
 import com.gym.booking.api.BookingDirectory;
 import com.gym.booking.api.BookingPaymentRef;
 import com.gym.booking.api.BookingRef;
+import com.gym.booking.api.MemberBookingDirectory;
+import com.gym.booking.api.MemberBookingRef;
 import com.gym.booking.api.BookingScheduleRef;
 import com.gym.booking.application.port.in.GetBookingCalendarUseCase;
 import com.gym.booking.application.port.in.GetBookingUseCase;
@@ -26,6 +28,7 @@ import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
 import com.gym.shared.api.PageResponse;
 import com.gym.shared.error.DomainException;
+import com.gym.shared.validation.Validations;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +47,8 @@ class BookingQueryService implements
         GetBookingUseCase,
         SearchBookingsUseCase,
         GetBookingCalendarUseCase,
-        BookingDirectory {
+        BookingDirectory,
+        MemberBookingDirectory {
     private final ReadBookingPort readBookingPort;
     private final MemberDirectory memberDirectory;
     private final BranchDirectory branchDirectory;
@@ -223,6 +227,25 @@ class BookingQueryService implements
     @Transactional(readOnly = true)
     public List<BookingRef> findRefsByIds(Collection<Long> bookingIds) {
         return readBookingPort.findRefsByIds(bookingIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<MemberBookingRef> findPage(long memberId, int pageIndex, int size) {
+        if (memberId <= 0 || pageIndex < 0 || size <= 0) {
+            throw DomainException.validation("Invalid member booking page request");
+        }
+        return readBookingPort.findMemberPage(memberId, pageIndex, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<MemberBookingRef> findDetail(long memberId, String bookingCode) {
+        if (memberId <= 0) {
+            throw DomainException.validation("memberId must be positive");
+        }
+        String normalizedCode = Validations.requireText(bookingCode, "bookingCode");
+        return readBookingPort.findMemberDetail(memberId, normalizedCode);
     }
 
     @Override

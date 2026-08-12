@@ -28,6 +28,8 @@ final class MassageSqlPaths {
     static final String INSERT_BOOKING = "sql/massage/insert_booking.sql";
     static final String FIND_BOOKING_BY_BOOKING_ID =
             "sql/massage/find_booking_by_booking_id.sql";
+    static final String FIND_BOOKING_REFS_BY_BOOKING_IDS =
+            "sql/massage/find_booking_refs_by_booking_ids.sql";
     static final String CLAIM_PAYMENT_ORDER =
             "sql/massage/claim_payment_order.sql";
     static final String RESTORE_FREE_QUOTA = "sql/massage/restore_free_quota.sql";

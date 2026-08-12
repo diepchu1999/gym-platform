@@ -1,6 +1,7 @@
 package com.gym.booking.application.port.out;
 
 import com.gym.booking.api.BookingRef;
+import com.gym.booking.api.MemberBookingRef;
 import com.gym.booking.domain.Booking;
 import com.gym.booking.domain.BookingActorType;
 import com.gym.booking.domain.BookingCancellationOrigin;
@@ -27,6 +28,10 @@ public interface ReadBookingPort {
     List<BookingRef> findRefsByIds(Collection<Long> bookingIds);
 
     Optional<BookingDetailSource> findDetailByCode(String bookingCode);
+
+    Optional<MemberBookingRef> findMemberDetail(long memberId, String bookingCode);
+
+    PageResponse<MemberBookingRef> findMemberPage(long memberId, int pageIndex, int size);
 
     PageResponse<BookingListSource> search(SearchCriteria criteria);
 

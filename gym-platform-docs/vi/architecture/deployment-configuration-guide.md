@@ -104,6 +104,8 @@ Giải thích:
 - `KEYCLOAK_ISSUER_URI` và `KEYCLOAK_JWK_SET_URI` được set bằng env để app boot được trong test.
 - `KYC_IDENTITY_PEPPER` bắt buộc phải được cung cấp trong `ci.yml`. CI dùng giá
   trị test-only; không dùng giá trị đó cho UAT/production.
+- `KEYCLOAK_PROVISIONING_CLIENT_SECRET` không cần cho test không gọi provisioning,
+  nhưng Docker/UAT bắt buộc cung cấp cùng một secret cho realm import và app.
 
 Khi setup project mới:
 - Sửa `working-directory` nếu module API nằm nơi khác.
@@ -266,6 +268,9 @@ Keycloak:
 KEYCLOAK_ISSUER_URI=https://replace-with-keycloak-public-host/realms/gym-platform
 KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/gym-platform/protocol/openid-connect/certs
 KC_HOSTNAME=https://replace-with-keycloak-public-host
+KEYCLOAK_PROVISIONING_CLIENT_SECRET=<strong-random-secret>
+KEYCLOAK_MEMBER_SETUP_REDIRECT_URI=https://replace-with-member-web-host/account-ready
+KEYCLOAK_MEMBER_SETUP_ACTION_LIFESPAN=PT12H
 KYC_IDENTITY_PEPPER=<permanent-random-secret>
 TRIAL_PACKAGE_PLAN_CODE=PP-TRIAL
 ```
@@ -274,10 +279,31 @@ Giải thích quan trọng:
 - `KEYCLOAK_ISSUER_URI` phải khớp claim `iss` trong token.
 - `KC_HOSTNAME` là public URL của Keycloak, không bao gồm `/realms/...`.
 - `KEYCLOAK_JWK_SET_URI` có thể dùng internal Docker DNS để app lấy public key nhanh và ổn định.
+- `KEYCLOAK_PROVISIONING_CLIENT_SECRET` phải giống ở Keycloak realm import và app;
+  không commit/log secret này. Realm phải cấu hình SMTP thật thì action
+  `VERIFY_EMAIL`/`UPDATE_PASSWORD` mới gửi được.
+- `KEYCLOAK_MEMBER_SETUP_REDIRECT_URI` phải nằm trong valid redirect URI của
+  client `gym-member-web`.
 - `KYC_IDENTITY_PEPPER` là secret bắt buộc và cố định vĩnh viễn. Thiếu biến thì
   app fail-fast; đổi biến sau khi có dữ liệu làm vỡ khả năng phát hiện CCCD trùng.
 - `TRIAL_PACKAGE_PLAN_CODE` là business code của plan trial đang active. Plan phải
   có type `TRIAL`, giá 0, thời hạn 7 ngày và giới hạn 1 check-in/ngày.
+
+### Kiểm tra SMTP cho account member
+
+Luồng cấp account **chưa hoàn tất onboarding** nếu Keycloak chưa gửi được email
+thiết lập, dù account có thể đã được tạo và link trong DB:
+
+1. Mở Keycloak Admin Console, chọn realm `gym-platform`.
+2. Vào **Realm settings -> Email**, nhập host/port/from/auth/TLS bằng secret của
+   môi trường; không commit credential SMTP vào realm export.
+3. Bấm **Test connection** và chỉ mở provisioning khi test thành công.
+4. Gọi `POST /api/v1/admin/members/{memberCode}/user-account`.
+5. Xác nhận response có `setupEmailStatus=REQUESTED`. Nếu là `RETRY_REQUIRED`,
+   account đã link; sửa SMTP/Keycloak rồi gọi lại cùng endpoint để re-invite.
+
+Có thể đối chiếu Keycloak server log khi test. Không log password, action token,
+client secret hoặc nội dung email reset credential.
 
 Khi setup project mới:
 - Copy `.env.uat.example` thành `.env.uat`.
@@ -301,8 +327,11 @@ GHCR_OWNER=diepchu1999
 APP_TAG=sha-f74088d
 POSTGRES_PASSWORD=<real-password>
 KEYCLOAK_ADMIN_PASSWORD=<real-password>
+KEYCLOAK_PROVISIONING_CLIENT_SECRET=<strong-random-secret>
 KEYCLOAK_ISSUER_URI=<public-keycloak-url>/realms/gym-platform
 KC_HOSTNAME=<public-keycloak-url>
+KEYCLOAK_MEMBER_SETUP_REDIRECT_URI=<member-web-url>/account-ready
+KEYCLOAK_MEMBER_SETUP_ACTION_LIFESPAN=PT12H
 KYC_IDENTITY_PEPPER=<permanent-random-secret>
 TRIAL_PACKAGE_PLAN_CODE=PP-TRIAL
 ```
@@ -343,6 +372,8 @@ app
 - Dùng Postgres DB riêng `keycloak`.
 - Mount realm import từ `./keycloak/import`.
 - Có `KC_HOSTNAME` để sinh issuer public đúng.
+- Nhận `KEYCLOAK_PROVISIONING_CLIENT_SECRET` để import confidential service
+  account; Keycloak SMTP phải được cấu hình bằng secret vận hành, không nằm trong repo.
 
 `app`:
 - Image: `ghcr.io/${GHCR_OWNER}/gym-platform-api:${APP_TAG}`.
@@ -350,6 +381,9 @@ app
 - Kết nối JWK qua Docker DNS `keycloak:8080`.
 - Bắt buộc nhận `KYC_IDENTITY_PEPPER` từ `.env.uat`; Compose dừng khi render
   config nếu biến này bị thiếu.
+- Bắt buộc nhận `KEYCLOAK_PROVISIONING_CLIENT_SECRET`; app dùng confidential
+  service account để tạo member user, gán `MEMBER` và yêu cầu Keycloak gửi email
+  thiết lập credential.
 - Nhận `TRIAL_PACKAGE_PLAN_CODE` từ `.env.uat`; nếu bỏ trống Compose dùng `PP-TRIAL`.
 - Healthcheck `/actuator/health`.
 - Giới hạn RAM bằng `mem_limit`.

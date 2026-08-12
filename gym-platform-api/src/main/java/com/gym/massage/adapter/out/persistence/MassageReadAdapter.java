@@ -1,6 +1,7 @@
 package com.gym.massage.adapter.out.persistence;
 
 import com.gym.massage.application.port.out.ReadMassagePort;
+import com.gym.massage.api.MassageBookingEnrichmentRef;
 import com.gym.shared.api.PageResponse;
 import com.gym.shared.persistence.Rows;
 import com.gym.shared.sql.SqlLoader;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 
 @Repository
@@ -179,6 +181,28 @@ class MassageReadAdapter implements ReadMassagePort {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public List<MassageBookingEnrichmentRef> findBookingRefsByBookingIds(
+            Collection<Long> bookingIds
+    ) {
+        if (bookingIds == null || bookingIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(MassageSqlPaths.FIND_BOOKING_REFS_BY_BOOKING_IDS),
+                new MapSqlParameterSource("bookingIds", bookingIds),
+                (rs, rowNum) -> new MassageBookingEnrichmentRef(
+                        Rows.longValue(rs, "booking_id"),
+                        Rows.string(rs, "service_code"),
+                        Rows.string(rs, "service_name"),
+                        Rows.string(rs, "room_code"),
+                        Rows.string(rs, "room_name"),
+                        Rows.intValue(rs, "duration_minutes"),
+                        Rows.bool(rs, "free_quota_used")
+                )
+        );
     }
 
     private record ServiceSearchRow(MassageServiceSource source, long total) {

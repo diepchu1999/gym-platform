@@ -63,6 +63,11 @@ com/gym/<module>/
 
 > **Admin/client split only in the REST adapter:** split by audience **only** in `adapter/in/rest/{admin,client}`. `application` and `domain` are **shared — NOT duplicated per audience** (both `Admin<X>Controller` and `Client<X>Controller` reuse the same use cases). Drop the folder for an audience that has no endpoints yet.
 
+> Member endpoints live in `adapter/in/rest/member` under `/api/v1/me/**`. When a
+> response composes several verticals, the schema-less `selfservice` module only
+> orchestrates narrow `<module>.api` contracts; it must not access SQL/repositories
+> or own a vertical's business rules.
+
 > **Differs from the original — JPA removed:** no `persistence/entity/` or `persistence/repository/`. A persistence model, if needed, stays in `persistence/` as a record/RowMapper, not an `@Entity`.
 
 ---

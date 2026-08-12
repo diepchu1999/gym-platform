@@ -13,6 +13,8 @@ import java.util.Optional;
 public interface ReadMemberPort {
     Optional<Member> getByCode(String code);
 
+    Optional<Member> getById(long id);
+
     PageResponse<MemberListItem> search(SearchMembersCriteria criteria);
 
     boolean existsById(long id);
@@ -20,6 +22,8 @@ public interface ReadMemberPort {
     Optional<MemberRef> findRefById(long id);
 
     Optional<MemberRef> findRefByCode(String code);
+
+    Optional<MemberRef> findRefByUserAccountId(long userAccountId);
 
     List<MemberRef> findRefsByIds(Collection<Long> ids);
 }

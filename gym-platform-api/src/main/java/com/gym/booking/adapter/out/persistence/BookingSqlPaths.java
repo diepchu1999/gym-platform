@@ -5,6 +5,8 @@ final class BookingSqlPaths {
     static final String FIND_BY_ID = "sql/booking/find_booking_by_id.sql";
     static final String FIND_REFS_BY_IDS = "sql/booking/find_booking_refs_by_ids.sql";
     static final String FIND_DETAIL_BY_CODE = "sql/booking/find_booking_detail_by_code.sql";
+    static final String FIND_MEMBER_DETAIL = "sql/booking/find_member_booking_detail.sql";
+    static final String FIND_MEMBER_PAGE = "sql/booking/find_member_booking_page.sql";
     static final String SEARCH = "sql/booking/search_bookings.sql";
     static final String CALENDAR = "sql/booking/get_booking_calendar.sql";
     static final String LIST_RESOURCE_SLOTS = "sql/booking/list_booking_resource_slots.sql";

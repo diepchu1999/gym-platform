@@ -18,6 +18,10 @@ final class GroupClassSqlPaths {
             "sql/groupclass/insert_paid_class_pass.sql";
     static final String FIND_CLASS_BOOKING_BY_BOOKING_ID =
             "sql/groupclass/find_class_booking_by_booking_id.sql";
+    static final String FIND_BOOKING_REFS_BY_BOOKING_IDS =
+            "sql/groupclass/find_booking_refs_by_booking_ids.sql";
+    static final String FIND_ACTIVE_MEMBER_PASSES =
+            "sql/groupclass/find_active_member_passes.sql";
     static final String LIST_CLASS_BOOKINGS_BY_SESSION_ID =
             "sql/groupclass/list_class_bookings_by_session_id.sql";
     static final String EXISTS_UNRESTORED_TRIAL_ENTITLEMENT =

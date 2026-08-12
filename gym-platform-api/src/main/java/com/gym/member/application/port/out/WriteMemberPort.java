@@ -17,6 +17,8 @@ public interface WriteMemberPort {
 
     int markStudentVerified(long id);
 
+    int linkUserAccount(long memberId, long userAccountId);
+
     record MemberProfileUpdate(
             String fullName,
             String phone,

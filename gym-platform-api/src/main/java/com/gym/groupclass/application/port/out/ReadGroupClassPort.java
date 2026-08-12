@@ -2,9 +2,12 @@ package com.gym.groupclass.application.port.out;
 
 import com.gym.groupclass.domain.ClassSessionStatus;
 import com.gym.groupclass.domain.ClassPass;
+import com.gym.groupclass.api.GroupClassBookingEnrichmentRef;
+import com.gym.groupclass.api.MemberClassPassEntitlementRef;
 import com.gym.shared.api.PageResponse;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.List;
 
@@ -22,6 +25,15 @@ public interface ReadGroupClassPort {
     Optional<ClassPassProvisioningSource> findPassBySourceOrderId(long sourceOrderId);
 
     Optional<ClassBookingSource> findClassBookingByBookingId(long bookingId);
+
+    List<GroupClassBookingEnrichmentRef> findBookingRefsByBookingIds(
+            Collection<Long> bookingIds
+    );
+
+    List<MemberClassPassEntitlementRef> findActiveMemberPasses(
+            long memberId,
+            OffsetDateTime at
+    );
 
     List<ClassBookingSource> listClassBookingsBySessionId(long sessionId);
 

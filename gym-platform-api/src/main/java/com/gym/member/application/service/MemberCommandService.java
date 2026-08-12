@@ -62,7 +62,14 @@ class MemberCommandService implements
     @Transactional
     public MemberDetail handle(String code, UpdateMemberCommand command) {
         String normalizedCode = Validations.requireText(code, "code");
-        getByCode(normalizedCode);
+        Member current = getByCode(normalizedCode);
+        if (current.userAccountId() != null
+                && command.phone() != null
+                && !current.phone().equals(command.phone())) {
+            throw DomainException.conflict(
+                    "Phone cannot be changed after the member login account is linked; use the Keycloak synchronization workflow"
+            );
+        }
         Long requestedHomeBranchId = resolveRequestedHomeBranchId(command.homeBranchCode());
 
         WriteMemberPort.MemberProfileUpdate update = new WriteMemberPort.MemberProfileUpdate(
