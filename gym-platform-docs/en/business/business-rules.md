@@ -10,6 +10,12 @@ BR-003: The system must still prevent duplicate QR scans within a short time win
 
 BR-004: The system should track home branch, sale branch, and actual check-in branch separately for reporting.
 
+BR-067: A member in `INACTIVE` or `SUSPENDED` status may be restored to
+`ACTIVE` by an authorized manager with a required reason, and the action must be
+audited. A `BLACKLISTED` member cannot be restored through the system. Restoring
+the member changes only the member status; it does not reactivate an expired,
+cancelled, or suspended membership or contract.
+
 ## Trial Package
 
 BR-005: Trial package is free for 7 days.
@@ -68,6 +74,15 @@ BR-057: When an ongoing session must stop midway, the default is no refund of mo
 BR-058: Full (100%) refund exceptions: (a) serious customer injury caused by staff negligence or poor service; (b) facility failures such as flooding or power outage. The receptionist raises the request, and branch manager approval is mandatory before any refund is issued.
 
 BR-059: If the trainer has an emergency and must leave midway, the customer receives no refund but is reassigned to another available trainer to continue the session on the spot. If no trainer is available, the customer receives compensation equivalent to the session price; the redemption instrument (voucher, loyalty points, or another form) is defined by the gym and will be implemented later. The session is not rescheduled to another day, because the time already trained cannot be undone.
+
+BR-066: For a BR-058 refund request, the system must not restore money, a
+session, or quota before an authorized manager approves it. On approval, the
+system restores exactly the entitlements recorded when the interruption
+occurred and creates a `PENDING` manual refund voucher for the full remaining
+refundable amount; it must not silently reduce the amount when paid funds are
+insufficient. An accountant other than the approver pays the customer outside
+the system and then marks the voucher `COMPLETED` with a note. Rejection is a
+terminal decision and restores no entitlement.
 
 ## Group Class
 

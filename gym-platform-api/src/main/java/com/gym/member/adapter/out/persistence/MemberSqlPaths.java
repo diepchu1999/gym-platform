@@ -13,6 +13,8 @@ final class MemberSqlPaths {
     static final String UPDATE_MEMBER_PROFILE = "sql/member/update_member_profile.sql";
     static final String UPDATE_MEMBER_STATUS_BY_CODE = "sql/member/update_member_status_by_code.sql";
     static final String UPDATE_MEMBER_STATUS_BY_ID = "sql/member/update_member_status_by_id.sql";
+    static final String RESTORE_MEMBER_STATUS_BY_CODE =
+            "sql/member/restore_member_status_by_code.sql";
     static final String MARK_MEMBER_STUDENT_VERIFIED = "sql/member/mark_member_student_verified.sql";
     static final String LINK_MEMBER_USER_ACCOUNT = "sql/member/link_member_user_account.sql";
 

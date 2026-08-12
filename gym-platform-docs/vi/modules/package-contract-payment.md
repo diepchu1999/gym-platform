@@ -139,6 +139,28 @@ Installment Application:
   tiền. Kích hoạt hợp lệ chuyển reservation quota sang used rồi xác nhận booking
   trong cùng transaction; replay callback không lặp hai thao tác này.
 
+## Phiếu hoàn tiền thủ công (P11)
+
+- Booking giữ sự thật về quyết định interruption; payment chỉ tạo refund qua
+  cổng hẹp sau khi interruption đã được guarded sang `APPROVED`.
+- Một interruption chỉ tạo tối đa một refund nhờ unique
+  `source_interruption_code`. Refund cấp order và phân bổ số tiền vào một hoặc
+  nhiều payment đã nhận; cả refund `PENDING` lẫn `COMPLETED` đều chiếm phần tiền
+  còn có thể hoàn, nên không thể duyệt vượt số tiền thực thu.
+- Trả góp chỉ được hoàn khi hồ sơ đã `DISBURSED`. Nếu không đủ toàn bộ số tiền
+  cần hoàn, transaction duyệt rollback và interruption vẫn `PENDING_APPROVAL`;
+  hệ thống không tự hạ số tiền.
+- Quản lý duyệt và kế toán chi là hai vai trò khác nhau. Kế toán trả tiền mặt hoặc
+  chuyển khoản ngoài hệ thống, rồi đánh dấu refund `COMPLETED` với ghi chú bắt
+  buộc. Constraint DB cấm người duyệt tự hoàn tất cùng phiếu.
+- `FAILED` được giữ cho workflow xử lý thất bại trong tương lai và chưa có action
+  sử dụng ở P11.
+
+API vận hành:
+- `GET /api/v1/admin/refunds?branchCode=...&status=PENDING&page=1&size=20`
+- `GET /api/v1/admin/refunds/{refundCode}`
+- `POST /api/v1/admin/refunds/{refundCode}/complete`
+
 ## Edge cases
 - Payment callback đến hai lần.
 - Hợp đồng đã ký nhưng thanh toán fail.

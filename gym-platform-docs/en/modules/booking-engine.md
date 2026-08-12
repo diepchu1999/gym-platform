@@ -84,7 +84,8 @@ Booking Interruption:
 - It records reason, resolution, approval status, restoration eligibility,
   previous/replacement resources, and the staff actor.
 - `approval_status` declares `NOT_REQUIRED`, `PENDING_APPROVAL`, `APPROVED`, and
-  `REJECTED`; P5 creates only the first two and does not execute approval/refund.
+  `REJECTED`. P11 provides a branch-scoped queue and guarded manager actions to
+  approve or reject; each interruption can be decided only once.
 
 ## Payment Hold
 - Server-side duration: `BOOKING_PAYMENT_HOLD_DURATION=PT15M`; clients cannot
@@ -103,11 +104,12 @@ Booking Interruption:
   `NO_SHOW` at `start_time + 30 minutes`.
 - `CANCELLED`, `NO_SHOW`, `EXPIRED`, and `ABORTED` release slots and append a
   `booking_event` in the same transaction.
-- Cancellation only calculates and records `restorationEligible`,
-  `refundEligible`, and `quotaRestorationEligible` in the outbox. P5 does not
-  execute payment or quota restoration.
-- `CHECKED_IN`/`IN_PROGRESS -> ABORTED` records only resolution and eligibility;
-  P5 does not refund money/quota or issue compensation.
+- Cancellation and interruption save `restorationEligible`, `refundEligible`,
+  and `quotaRestorationEligible` snapshots. P11 uses that exact snapshot on
+  approval instead of recomputing policy.
+- `CHECKED_IN`/`IN_PROGRESS -> ABORTED` does not restore entitlements
+  automatically. BR-058 cases in `PENDING_APPROVAL` restore only after approval;
+  rejection restores nothing.
 - Serious injury caused by staff negligence and facility incidents create
   `REFUND_PENDING/PENDING_APPROVAL`. No replacement for a trainer emergency
   creates `COMPENSATION_PENDING/NOT_REQUIRED`; customer-requested/other stops
@@ -147,6 +149,24 @@ Booking Interruption:
 - `POST /api/v1/admin/bookings/{bookingCode}/mark-no-show`
 - `POST /api/v1/admin/bookings/{bookingCode}/interrupt`
 - `POST /api/v1/admin/bookings/{bookingCode}/reassign-resource`
+- `GET /api/v1/admin/booking-interruptions?branchCode=...&approvalStatus=PENDING_APPROVAL&page=1&size=20`
+- `GET /api/v1/admin/booking-interruptions/{interruptionCode}`
+- `POST /api/v1/admin/booking-interruptions/{interruptionCode}/approve`
+- `POST /api/v1/admin/booking-interruptions/{interruptionCode}/reject`
+
+## P11 Rollout and Historical Data
+
+- The migration does not make operational decisions automatically. Existing
+  `PENDING_APPROVAL` rows remain in the queue after deployment and must be
+  approved or rejected normally.
+- Older installations may already have restored private-room quota before
+  approval. P11 recognizes `quota_restored_at` and does not restore it twice on
+  approval. The migration does not silently reclaim historical quota because
+  those minutes may already have been reused. Operations must reconcile a
+  rejected legacy row in this condition manually.
+- Immediate post-P11 backlog: add interruption-recording endpoints for group
+  class and massage. P11 processes existing interruptions; it does not introduce
+  new interruption entry points for those two verticals.
 
 ## Race Conditions
 
@@ -171,5 +191,5 @@ will exhaust its hold and become `EXPIRED`. Smoke tests place a booking in
 
 Booking creation writes `BookingCreated` to the transactional outbox. The
 `CONFIRMED`, `CANCELLED`, `NO_SHOW`, `EXPIRED`, `ABORTED`, and resource
-reassignment also write their corresponding events/outbox entries; P5 still has
-no relay/Kafka publisher.
+reassignment also write their corresponding events/outbox entries; P9 adds the
+in-process polling relay.

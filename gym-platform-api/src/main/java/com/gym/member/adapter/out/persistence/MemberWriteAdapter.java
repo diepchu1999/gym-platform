@@ -75,6 +75,14 @@ class MemberWriteAdapter implements WriteMemberPort {
     }
 
     @Override
+    public int restoreStatusByCode(String code) {
+        return jdbc.update(
+                sql.load(MemberSqlPaths.RESTORE_MEMBER_STATUS_BY_CODE),
+                new MapSqlParameterSource("code", code)
+        );
+    }
+
+    @Override
     public int markStudentVerified(long id) {
         return jdbc.update(
                 sql.load(MemberSqlPaths.MARK_MEMBER_STUDENT_VERIFIED),

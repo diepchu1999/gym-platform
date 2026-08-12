@@ -7,6 +7,8 @@ LEAD -> REGISTERED -> KYC_PENDING -> ACTIVE
 ACTIVE -> INACTIVE
 ACTIVE -> SUSPENDED
 ACTIVE -> BLACKLISTED
+INACTIVE -> ACTIVE
+SUSPENDED -> ACTIVE
 ```
 
 Meanings:
@@ -17,6 +19,12 @@ Meanings:
 - INACTIVE: no active package or inactive for a long time.
 - SUSPENDED: temporarily blocked by system/admin rule.
 - BLACKLISTED: blocked due to serious issue.
+
+Internal automated flows must not reactivate members in `INACTIVE`, `SUSPENDED`,
+or `BLACKLISTED`. `INACTIVE`/`SUSPENDED -> ACTIVE` is available only through the
+restoration action with `MEMBER_STATUS_RESTORE`, a required reason, and audit.
+`BLACKLISTED` remains terminal in the system. Member restoration does not change
+a membership or contract.
 
 ## KYC / Verification Status
 
@@ -113,11 +121,30 @@ Notes:
 - Paid bookings should start as PENDING_PAYMENT and expire if not paid within hold time.
 - `WAITING_CUSTOMER_CONFIRMATION` is optional; the scheduler may move
   `CONFIRMED` directly to `NO_SHOW` at `start_time + 30 minutes`.
-- Cancellation is not allowed after `CHECKED_IN`. `REFUNDED` appears only after
-  restoration actually completes; P5 currently records eligibility only.
+- Cancellation is not allowed after `CHECKED_IN`. `REFUNDED` is reserved for a
+  future post-refund booking-status projection; P11 keeps an interrupted booking
+  in `ABORTED` and tracks recovery through approval status and a separate refund.
 - `ABORTED` represents a service that started and then stopped under BR-056…059.
   Entering this state releases all active resource slots in the same
   transaction. A successful resource reassignment does not change booking status.
+
+## Recovery Approval and Manual Refund Status
+
+```text
+PENDING_APPROVAL -> APPROVED
+PENDING_APPROVAL -> REJECTED
+
+APPROVED + refundable money -> refund PENDING -> COMPLETED
+```
+
+- `REJECTED` is terminal and restores no money, session, or quota.
+- On `APPROVED`, entitlements are restored from the saved eligibility snapshot;
+  the policy is not recomputed from current state.
+- A `PENDING` refund has been approved but the accountant has not yet recorded
+  the external payout. The completing staff member must differ from the approver
+  and must provide a note.
+- `FAILED` remains in the refund schema for a future failure-handling flow; P11
+  has no action that moves a refund into this status.
 
 ## Class Session Status
 

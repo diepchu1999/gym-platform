@@ -69,6 +69,11 @@ Trial Usage:
 - `POST /api/v1/admin/student-verifications/{verificationCode}/reject`
 - `POST /api/v1/admin/members/{memberCode}/trial`
 - `POST /api/v1/admin/members/{memberCode}/user-account`
+- `POST /api/v1/admin/members/{memberCode}/restore`
+
+Khôi phục status yêu cầu `MEMBER_STATUS_RESTORE`, lý do bắt buộc và audit.
+Chỉ `INACTIVE`/`SUSPENDED` được về `ACTIVE`; `BLACKLISTED` bị chặn cứng. Action
+không tự kích hoạt lại membership hoặc hợp đồng.
 
 ## Tài khoản đăng nhập member (P10.1)
 

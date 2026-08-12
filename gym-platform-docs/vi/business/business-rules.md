@@ -12,6 +12,12 @@ BR-003: Hệ thống vẫn phải chặn quét QR trùng trong cửa sổ thời
 
 BR-004: Hệ thống phải theo dõi riêng home branch, sale branch và chi nhánh check-in thực tế để báo cáo.
 
+BR-067: Member ở trạng thái `INACTIVE` hoặc `SUSPENDED` có thể được quản lý có
+thẩm quyền khôi phục về `ACTIVE` khi ghi rõ lý do; thao tác phải được audit.
+Member `BLACKLISTED` không được khôi phục qua hệ thống. Việc khôi phục chỉ thay
+đổi trạng thái member, không tự kích hoạt lại membership hay hợp đồng đã hết
+hiệu lực, bị huỷ hoặc bị đình chỉ.
+
 ## Gói Trial
 
 BR-005: Gói trial miễn phí 7 ngày.
@@ -70,6 +76,14 @@ BR-057: Khi buổi tập đang diễn ra phải dừng giữa chừng, mặc đ�
 BR-058: Ngoại lệ được hoàn 100%: (a) khách chấn thương nặng do nhân viên thiếu trách nhiệm hoặc phục vụ không tốt; (b) sự cố cơ sở vật chất như ngập nước hoặc mất điện. Lễ tân lập đề nghị và bắt buộc có quản lý chi nhánh duyệt trước khi hoàn.
 
 BR-059: Nếu PT có việc đột xuất phải nghỉ giữa buổi, khách không được hoàn tiền mà được đổi sang PT khác đang rảnh để tập tiếp ngay tại chỗ. Nếu không có PT nào rảnh, khách nhận một khoản bù đắp tương đương giá buổi tập; hình thức quy đổi (voucher, điểm tích lũy hoặc hình thức khác) do gym quy định và sẽ triển khai sau. Không dời buổi sang ngày khác vì phần thời gian đã tập không thể hoàn tác.
+
+BR-066: Với đề nghị hoàn theo BR-058, hệ thống không được phục hồi tiền, buổi
+hay quota trước khi quản lý có thẩm quyền duyệt. Khi duyệt, hệ thống phục hồi
+đúng các quyền lợi đã được ghi nhận tại thời điểm xảy ra sự cố và tạo một phiếu
+hoàn tiền thủ công `PENDING` cho toàn bộ phần tiền hợp lệ còn có thể hoàn; không
+tự giảm số tiền khi nguồn thanh toán không đủ. Kế toán khác người đã duyệt thực
+hiện chi tiền ngoài hệ thống rồi đánh dấu phiếu `COMPLETED` kèm ghi chú. Từ chối
+là quyết định kết thúc và không phục hồi bất kỳ quyền lợi nào.
 
 ## Group Class
 

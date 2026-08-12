@@ -1,6 +1,7 @@
 package com.gym.booking.adapter.out.persistence;
 
 import com.gym.booking.api.BookingRef;
+import com.gym.booking.api.BookingInterruptionRecoveryRef;
 import com.gym.booking.api.MemberBookingRef;
 import com.gym.booking.application.port.out.ReadBookingPort;
 import com.gym.booking.domain.Booking;
@@ -209,6 +210,49 @@ class BookingReadAdapter implements ReadBookingPort {
         );
     }
 
+    @Override
+    public Optional<BookingInterruptionRecoveryRef> findInterruptionByCode(
+            String interruptionCode
+    ) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(BookingSqlPaths.FIND_INTERRUPTION_BY_CODE),
+                    new MapSqlParameterSource("interruptionCode", interruptionCode),
+                    BookingReadAdapter::interruptionRecovery
+            ));
+        } catch (EmptyResultDataAccessException exception) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public PageResponse<BookingInterruptionRecoveryRef> findInterruptionPage(
+            long branchId,
+            String approvalStatus,
+            int pageIndex,
+            int size
+    ) {
+        List<InterruptionRow> rows = jdbc.query(
+                sql.load(BookingSqlPaths.FIND_INTERRUPTION_PAGE),
+                new MapSqlParameterSource()
+                        .addValue("branchId", branchId, Types.BIGINT)
+                        .addValue("approvalStatus", approvalStatus, Types.VARCHAR)
+                        .addValue("size", size, Types.INTEGER)
+                        .addValue("offset", (long) pageIndex * size, Types.BIGINT),
+                (rs, rowNum) -> new InterruptionRow(
+                        interruptionRecovery(rs, rowNum),
+                        Rows.longValue(rs, "total_count")
+                )
+        );
+        long total = rows.isEmpty() ? 0 : rows.getFirst().total();
+        return PageResponse.ofPageIndex(
+                rows.stream().map(InterruptionRow::interruption).toList(),
+                total,
+                pageIndex,
+                size
+        );
+    }
+
     private static MapSqlParameterSource listParameters(
             long branchId,
             Long memberId,
@@ -244,6 +288,12 @@ class BookingReadAdapter implements ReadBookingPort {
     private record MemberBookingRow(MemberBookingRef booking, long total) {
     }
 
+    private record InterruptionRow(
+            BookingInterruptionRecoveryRef interruption,
+            long total
+    ) {
+    }
+
     private static MemberBookingRef memberBooking(java.sql.ResultSet rs, int rowNum)
             throws java.sql.SQLException {
         return new MemberBookingRef(
@@ -255,6 +305,32 @@ class BookingReadAdapter implements ReadBookingPort {
                 Rows.dateTime(rs, "end_time"),
                 Rows.string(rs, "status"),
                 Rows.string(rs, "payment_status")
+        );
+    }
+
+    private static BookingInterruptionRecoveryRef interruptionRecovery(
+            java.sql.ResultSet rs,
+            int rowNum
+    ) throws java.sql.SQLException {
+        return new BookingInterruptionRecoveryRef(
+                Rows.longValue(rs, "id"),
+                Rows.string(rs, "interruption_code"),
+                Rows.longValue(rs, "booking_id"),
+                Rows.string(rs, "booking_code"),
+                Rows.string(rs, "booking_type"),
+                Rows.longValue(rs, "member_id"),
+                Rows.longValue(rs, "branch_id"),
+                Rows.string(rs, "reason"),
+                Rows.string(rs, "resolution"),
+                Rows.string(rs, "approval_status"),
+                rs.getBoolean("restoration_eligible"),
+                rs.getBoolean("refund_eligible"),
+                rs.getBoolean("quota_restoration_eligible"),
+                Rows.longValue(rs, "created_by_staff_id"),
+                Rows.longOrNull(rs, "reviewed_by_staff_id"),
+                Rows.dateTime(rs, "occurred_at"),
+                Rows.dateTime(rs, "reviewed_at"),
+                Rows.string(rs, "decision_reason")
         );
     }
 }

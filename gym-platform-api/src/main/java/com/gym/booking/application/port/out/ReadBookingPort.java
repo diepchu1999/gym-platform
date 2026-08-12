@@ -2,6 +2,7 @@ package com.gym.booking.application.port.out;
 
 import com.gym.booking.api.BookingRef;
 import com.gym.booking.api.MemberBookingRef;
+import com.gym.booking.api.BookingInterruptionRecoveryRef;
 import com.gym.booking.domain.Booking;
 import com.gym.booking.domain.BookingActorType;
 import com.gym.booking.domain.BookingCancellationOrigin;
@@ -42,6 +43,15 @@ public interface ReadBookingPort {
     Optional<HoldSource> findHold(long bookingId);
 
     List<EventSource> listEvents(long bookingId);
+
+    Optional<BookingInterruptionRecoveryRef> findInterruptionByCode(String interruptionCode);
+
+    PageResponse<BookingInterruptionRecoveryRef> findInterruptionPage(
+            long branchId,
+            String approvalStatus,
+            int pageIndex,
+            int size
+    );
 
     record SearchCriteria(
             long branchId,

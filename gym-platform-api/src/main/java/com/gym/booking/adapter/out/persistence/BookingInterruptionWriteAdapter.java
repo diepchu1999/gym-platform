@@ -122,6 +122,27 @@ class BookingInterruptionWriteAdapter implements WriteBookingInterruptionPort {
         );
     }
 
+    @Override
+    public int review(
+            String interruptionCode,
+            String expectedStatus,
+            String targetStatus,
+            long reviewerStaffId,
+            String reason,
+            OffsetDateTime reviewedAt
+    ) {
+        return jdbc.update(
+                sql.load(BookingSqlPaths.REVIEW_INTERRUPTION),
+                new MapSqlParameterSource()
+                        .addValue("interruptionCode", interruptionCode, Types.VARCHAR)
+                        .addValue("expectedStatus", expectedStatus, Types.VARCHAR)
+                        .addValue("targetStatus", targetStatus, Types.VARCHAR)
+                        .addValue("reviewerStaffId", reviewerStaffId, Types.BIGINT)
+                        .addValue("reason", reason, Types.VARCHAR)
+                        .addValue("reviewedAt", reviewedAt, Types.TIMESTAMP_WITH_TIMEZONE)
+        );
+    }
+
     private Optional<GuardedBooking> guardedBooking(
             String sqlPath,
             String bookingCode,

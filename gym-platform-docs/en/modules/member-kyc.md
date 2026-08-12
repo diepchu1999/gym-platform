@@ -94,6 +94,11 @@ Trial Usage:
 - `POST /student-verifications/{id}/approve`
 - `POST /student-verifications/{id}/reject`
 - `POST /api/v1/admin/members/{memberCode}/user-account`
+- `POST /api/v1/admin/members/{memberCode}/restore`
+
+Status restoration requires `MEMBER_STATUS_RESTORE`, a reason, and audit. Only
+`INACTIVE`/`SUSPENDED` can return to `ACTIVE`; `BLACKLISTED` is strictly blocked.
+The action does not reactivate a membership or contract.
 
 ## Member login account (P10.1)
 

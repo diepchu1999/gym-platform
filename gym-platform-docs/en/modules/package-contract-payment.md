@@ -204,6 +204,29 @@ Installment Application:
   accepting money. Valid activation moves reserved quota to used quota and then
   confirms the booking in one transaction; callback replay repeats neither step.
 
+## Manual Refund Vouchers (P11)
+
+- Booking owns the interruption decision; payment creates a refund through a
+  narrow API only after the interruption has been guarded to `APPROVED`.
+- One interruption creates at most one refund through unique
+  `source_interruption_code`. A refund is order-level and allocates its amount
+  across one or more received payments. Both `PENDING` and `COMPLETED` refunds
+  consume refundable capacity, preventing over-refunds.
+- Installment money is refundable only after the finance application is
+  `DISBURSED`. If the full requested amount is unavailable, approval rolls back
+  and the interruption remains `PENDING_APPROVAL`; the system never silently
+  reduces the amount.
+- Approval and payout belong to different roles. The accountant pays cash or
+  transfers money outside the system, then marks the refund `COMPLETED` with a
+  required note. A database constraint prevents the approver from completing
+  the same voucher.
+- `FAILED` is reserved for a future failure workflow and has no P11 action.
+
+Operational APIs:
+- `GET /api/v1/admin/refunds?branchCode=...&status=PENDING&page=1&size=20`
+- `GET /api/v1/admin/refunds/{refundCode}`
+- `POST /api/v1/admin/refunds/{refundCode}/complete`
+
 ## Edge Cases
 
 - Payment callback arrives twice.

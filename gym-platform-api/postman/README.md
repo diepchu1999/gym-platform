@@ -32,6 +32,8 @@ Các bộ test tay end-to-end cho gym-platform.
   báo bền theo branch và kiểm message vẫn `PENDING` khi chưa có sender thật.
 - `gym-outbox-relay.postman_collection.json` — P9.2: relay operations, bốn
   notification consumer và task CRM no-show chưa gán, không lộ raw payload.
+- `gym-service-recovery.postman_collection.json` — P11: hàng chờ duyệt sự cố,
+  approve/reject guarded, phiếu hoàn thủ công hai vai trò và khôi phục member.
 
 ## Chuẩn bị
 1. Cấp secret provisioning trước khi dựng Keycloak, rồi khởi động hạ tầng
@@ -652,3 +654,24 @@ không tạo endpoint test-only và không thay đổi dữ liệu nghiệp vụ
 5. Collection có denylist smoke test, nhưng đây chỉ là lớp chặn lỗi cấu trúc. Vẫn
    phải review ý nghĩa contract theo checklist self-service trong
    `security-guideline.md`; một field có tên vô hại vẫn có thể chứa dữ liệu nhạy cảm.
+
+## Chạy Service Recovery P11
+
+1. Import `gym-service-recovery.postman_collection.json`. Cần hai token của hai
+   account khác nhau: `managerToken` có `BOOKING_REFUND_APPROVE` và
+   `MEMBER_STATUS_RESTORE` tại branch; `accountantToken` có `REFUND_SETTLE`.
+2. Điền các business code của dữ liệu test: hai interruption đang
+   `PENDING_APPROVAL`, một member `INACTIVE`/`SUSPENDED`, và một member
+   `BLACKLISTED`. Interruption phải là dữ liệu BR-058 có payable snapshot nếu
+   muốn sinh refund.
+3. Chạy folder `1`: approve tạo tối đa một refund `PENDING`; gọi lại trả cùng
+   refund. Reject là terminal, không hoàn quota/buổi và không tạo refund.
+4. Chạy folder `2`: request dùng token manager phải `403`; accountant khác người
+   duyệt mới đánh dấu `COMPLETED` được. Replay không chiếm thêm tiền hoặc tạo thêm
+   allocation.
+5. Chạy folder `3`: chỉ member `INACTIVE`/`SUSPENDED` về `ACTIVE`;
+   `BLACKLISTED` nhận `409`. Action không thay đổi membership/hợp đồng.
+6. Sau nâng cấp từ bản trước P11, các interruption cũ `PENDING_APPROVAL` vẫn nằm
+   trong queue. Nếu một private-room booking lịch sử đã có `quota_restored_at`
+   trước duyệt, hệ thống không hoàn lần hai; trường hợp bị từ chối cần đối soát
+   vận hành thủ công, migration không tự thu hồi quota đã có thể được sử dụng.

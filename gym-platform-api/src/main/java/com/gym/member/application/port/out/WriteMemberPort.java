@@ -15,6 +15,8 @@ public interface WriteMemberPort {
 
     int updateStatusById(long id, MemberStatus expectedStatus, MemberStatus targetStatus);
 
+    int restoreStatusByCode(String code);
+
     int markStudentVerified(long id);
 
     int linkUserAccount(long memberId, long userAccountId);

@@ -18,4 +18,8 @@ public enum MemberStatus {
             case INACTIVE, SUSPENDED, BLACKLISTED -> false;
         };
     }
+
+    public boolean canBeRestoredToActive() {
+        return this == INACTIVE || this == SUSPENDED;
+    }
 }
