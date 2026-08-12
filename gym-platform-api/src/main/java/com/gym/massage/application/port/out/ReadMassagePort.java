@@ -1,6 +1,7 @@
 package com.gym.massage.application.port.out;
 
 import com.gym.massage.domain.MassageRoomStatus;
+import com.gym.massage.api.MassageBookingEnrichmentRef;
 import com.gym.shared.api.PageResponse;
 
 import java.math.BigDecimal;
@@ -8,6 +9,7 @@ import java.time.LocalTime;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Collection;
 import java.util.Optional;
 
 public interface ReadMassagePort {
@@ -28,6 +30,10 @@ public interface ReadMassagePort {
     Optional<WeeklyUsageSource> findWeeklyUsage(long memberId, LocalDate weekStart);
 
     Optional<MassageBookingSource> findBookingByBookingId(long bookingId);
+
+    List<MassageBookingEnrichmentRef> findBookingRefsByBookingIds(
+            Collection<Long> bookingIds
+    );
 
     record ServiceSearchCriteria(
             String keyword,

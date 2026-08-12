@@ -100,6 +100,10 @@ Explanation:
 - `working-directory: gym-platform-api` because the Maven project is in a subdirectory.
 - `./mvnw -q -B verify` runs Maven verification.
 - Keycloak env values let the app boot in tests without running a real Keycloak container.
+- `KYC_IDENTITY_PEPPER` must be supplied in `ci.yml` with a test-only value, never
+  the UAT/production value.
+- Tests that do not call provisioning can omit `KEYCLOAK_PROVISIONING_CLIENT_SECRET`,
+  but Docker/UAT must inject the same secret into the realm import and the app.
 
 For a new project:
 - Adjust `working-directory`.
@@ -257,12 +261,39 @@ Keycloak:
 KEYCLOAK_ISSUER_URI=https://replace-with-keycloak-public-host/realms/gym-platform
 KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/gym-platform/protocol/openid-connect/certs
 KC_HOSTNAME=https://replace-with-keycloak-public-host
+KEYCLOAK_PROVISIONING_CLIENT_SECRET=<strong-random-secret>
+KEYCLOAK_MEMBER_SETUP_REDIRECT_URI=https://replace-with-member-web-host/account-ready
+KEYCLOAK_MEMBER_SETUP_ACTION_LIFESPAN=PT12H
+KYC_IDENTITY_PEPPER=<permanent-random-secret>
+TRIAL_PACKAGE_PLAN_CODE=PP-TRIAL
 ```
 
 Important:
 - `KEYCLOAK_ISSUER_URI` must match the token `iss` claim.
 - `KC_HOSTNAME` is the public Keycloak URL without `/realms/...`.
 - `KEYCLOAK_JWK_SET_URI` can use internal Docker DNS for stable key loading.
+- `KEYCLOAK_PROVISIONING_CLIENT_SECRET` must match in the Keycloak realm import
+  and app and must never be committed or logged. The realm needs a real SMTP
+  configuration before `VERIFY_EMAIL`/`UPDATE_PASSWORD` actions can be delivered.
+- `KEYCLOAK_MEMBER_SETUP_REDIRECT_URI` must be allowed by `gym-member-web`.
+- `KYC_IDENTITY_PEPPER` is permanent. Missing it fails app startup; changing it
+  after KYC data exists breaks duplicate-identity detection.
+
+### Verifying SMTP for member accounts
+
+Member onboarding is **not complete** until Keycloak can send the setup email,
+even though the account may already exist and be linked in the database:
+
+1. Open Keycloak Admin Console and select realm `gym-platform`.
+2. Open **Realm settings -> Email** and configure host/port/from/auth/TLS using
+   environment secrets; never commit SMTP credentials into the realm export.
+3. Run **Test connection** and enable provisioning only after it succeeds.
+4. Call `POST /api/v1/admin/members/{memberCode}/user-account`.
+5. Require `setupEmailStatus=REQUESTED`. `RETRY_REQUIRED` means the account is
+   already linked; fix SMTP/Keycloak and call the same endpoint to re-invite.
+
+Use Keycloak server logs for diagnosis without logging passwords, action tokens,
+client secrets, or reset-email contents.
 
 For a new project:
 - Copy `.env.uat.example` to `.env.uat`.
@@ -286,8 +317,13 @@ GHCR_OWNER=diepchu1999
 APP_TAG=sha-f74088d
 POSTGRES_PASSWORD=<real-password>
 KEYCLOAK_ADMIN_PASSWORD=<real-password>
+KEYCLOAK_PROVISIONING_CLIENT_SECRET=<strong-random-secret>
 KEYCLOAK_ISSUER_URI=<public-keycloak-url>/realms/gym-platform
 KC_HOSTNAME=<public-keycloak-url>
+KEYCLOAK_MEMBER_SETUP_REDIRECT_URI=<member-web-url>/account-ready
+KEYCLOAK_MEMBER_SETUP_ACTION_LIFESPAN=PT12H
+KYC_IDENTITY_PEPPER=<permanent-random-secret>
+TRIAL_PACKAGE_PLAN_CODE=PP-TRIAL
 ```
 
 Verify it is ignored:
@@ -326,11 +362,16 @@ app
 - Uses a separate Postgres DB named `keycloak`.
 - Imports realm from `./keycloak/import`.
 - Uses `KC_HOSTNAME` for correct public issuer URLs.
+- Receives `KEYCLOAK_PROVISIONING_CLIENT_SECRET` for the confidential service
+  account. Configure Keycloak SMTP through deployment secrets, not repository files.
 
 `app`:
 - Image: `ghcr.io/${GHCR_OWNER}/gym-platform-api:${APP_TAG}`.
 - Connects DB through Docker DNS `postgres:5432`.
 - Reads JWK through Docker DNS `keycloak:8080`.
+- Requires `KEYCLOAK_PROVISIONING_CLIENT_SECRET` so the app can create member users,
+  assign `MEMBER`, and request the setup email.
+- Requires the permanent `KYC_IDENTITY_PEPPER` from `.env.uat`.
 - Healthcheck is `/actuator/health`.
 - Memory is capped with `mem_limit`.
 

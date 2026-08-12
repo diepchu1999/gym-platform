@@ -2,6 +2,7 @@ package com.gym.membership.adapter.out.persistence;
 
 final class MembershipSqlPaths {
     static final String FIND_ACTIVE_MEMBERSHIP_BY_MEMBER_ID = "sql/membership/find_active_membership_by_member_id.sql";
+    static final String FIND_ACTIVE_MEMBER_VIEW = "sql/membership/find_active_member_view.sql";
     static final String GET_MEMBERSHIP_BY_CODE = "sql/membership/get_membership_by_code.sql";
     static final String FIND_MEMBERSHIP_BY_CONTRACT_ID =
             "sql/membership/find_membership_by_contract_id.sql";

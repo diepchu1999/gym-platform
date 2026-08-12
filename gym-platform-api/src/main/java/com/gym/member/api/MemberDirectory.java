@@ -11,5 +11,7 @@ public interface MemberDirectory {
 
     Optional<MemberRef> findRefByCode(String code);
 
+    Optional<MemberRef> findRefByUserAccountId(long userAccountId);
+
     List<MemberRef> findRefsByIds(Collection<Long> ids);
 }

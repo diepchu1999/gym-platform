@@ -1,6 +1,8 @@
 package com.gym.pt.application.port.out;
 
 import com.gym.pt.domain.PtSessionPass;
+import com.gym.pt.api.PtBookingEnrichmentRef;
+import com.gym.pt.api.MemberPtPassEntitlementRef;
 import com.gym.pt.domain.TrainerProfileStatus;
 import com.gym.pt.domain.TrainerTierStatus;
 import com.gym.shared.api.PageResponse;
@@ -32,6 +34,13 @@ public interface ReadPtPort {
     );
 
     Optional<PtBookingSource> findPtBookingByBookingId(long bookingId);
+
+    List<PtBookingEnrichmentRef> findBookingRefsByBookingIds(Collection<Long> bookingIds);
+
+    List<MemberPtPassEntitlementRef> findActiveMemberPasses(
+            long memberId,
+            OffsetDateTime at
+    );
 
     boolean hasCompletedSession(long passId, long trainerId);
 

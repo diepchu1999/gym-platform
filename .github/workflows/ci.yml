@@ -35,6 +35,16 @@ jobs:
           --health-timeout=5s
           --health-retries=10
 
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
     defaults:
       run:
         working-directory: gym-platform-api
@@ -43,6 +53,8 @@ jobs:
       DB_URL: jdbc:postgresql://localhost:5432/gym_platform
       DB_USERNAME: gym
       DB_PASSWORD: gym_dev_password
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
       KEYCLOAK_ISSUER_URI: http://localhost:8085/realms/gym-platform
       KEYCLOAK_JWK_SET_URI: http://localhost:8085/realms/gym-platform/protocol/openid-connect/certs
       # Test-only value. UAT/production must provide a separate permanent secret.

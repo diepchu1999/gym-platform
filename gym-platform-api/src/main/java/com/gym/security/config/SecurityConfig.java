@@ -2,6 +2,8 @@ package com.gym.security.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -12,6 +14,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,6 +25,8 @@ import java.util.Map;
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfig {
     private static final String ROLE_PREFIX = "ROLE_";
+    private static final String STAFF_AUTHORITY = "ROLE_STAFF";
+    private static final String MEMBER_AUTHORITY = "ROLE_MEMBER";
 
     @Bean
     SecurityFilterChain securityFilterChain(
@@ -41,9 +46,11 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/v1/payments/callback/*"
                         ).permitAll()
-                        .requestMatchers("/api/v1/me").authenticated()
-                        .requestMatchers("/api/v1/admin/**").hasRole("STAFF")
-                        .anyRequest().authenticated()
+                        .requestMatchers("/api/v1/admin/**").access(staffOnly())
+                        .requestMatchers("/api/v1/checkins/**").access(staffOnly())
+                        .requestMatchers("/api/v1/me/**").access(memberOnly())
+                        .requestMatchers("/api/v1/client/**").access(memberOnly())
+                        .anyRequest().denyAll()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(
                         jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)
@@ -100,5 +107,31 @@ public class SecurityConfig {
             return normalizedRole;
         }
         return ROLE_PREFIX + normalizedRole;
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> staffOnly() {
+        return exclusiveRealmRole(STAFF_AUTHORITY, MEMBER_AUTHORITY);
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> memberOnly() {
+        return exclusiveRealmRole(MEMBER_AUTHORITY, STAFF_AUTHORITY);
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> exclusiveRealmRole(
+            String requiredAuthority,
+            String forbiddenAuthority
+    ) {
+        return (authenticationSupplier, context) -> {
+            var authentication = authenticationSupplier.get();
+            boolean granted = authentication != null
+                    && authentication.isAuthenticated()
+                    && authentication.getAuthorities().stream()
+                    .map(GrantedAuthority::getAuthority)
+                    .anyMatch(requiredAuthority::equals)
+                    && authentication.getAuthorities().stream()
+                    .map(GrantedAuthority::getAuthority)
+                    .noneMatch(forbiddenAuthority::equals);
+            return new AuthorizationDecision(granted);
+        };
     }
 }

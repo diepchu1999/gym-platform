@@ -68,6 +68,46 @@ Trial Usage:
 - `POST /api/v1/admin/student-verifications/{verificationCode}/approve`
 - `POST /api/v1/admin/student-verifications/{verificationCode}/reject`
 - `POST /api/v1/admin/members/{memberCode}/trial`
+- `POST /api/v1/admin/members/{memberCode}/user-account`
+
+## Tài khoản đăng nhập member (P10.1)
+
+- Tài khoản không tự sinh khi tạo member. Receptionist/manager bấm cấp riêng với
+  `MEMBER_ACCOUNT_PROVISION` tại home branch để không làm giao dịch tạo member phụ
+  thuộc Keycloak và không tạo account rác.
+- Giai đoạn đầu chỉ cấp khi member có email hợp lệ. Username Keycloak là phone đã
+  chuẩn hoá dạng `0...`; realm cho phép đăng nhập bằng username hoặc email.
+- Backend tự gán duy nhất role `MEMBER`, sau đó Keycloak gửi email yêu cầu
+  `VERIFY_EMAIL` + `UPDATE_PASSWORD`. Backend không nhận, lưu hoặc gửi mật khẩu.
+- Endpoint idempotent: gọi lại với member đã link sẽ re-invite. Nếu Keycloak thành
+  công nhưng DB lỗi, retry dùng attribute `memberCode` để nối tiếp thay vì tạo user mới.
+- Response phân biệt `setupEmailStatus=REQUESTED` với `RETRY_REQUIRED`. Trạng thái
+  thứ hai nghĩa là account đã link nhưng email chưa gửi được; lễ tân gọi lại cùng
+  endpoint sau khi sửa SMTP/Keycloak, không tạo account mới.
+- Member đã link account không được đổi phone bằng PATCH hồ sơ cho tới khi có
+  workflow đồng bộ Keycloak. TODO epic sau: SMS action-link cho hồ sơ không email.
+- Audit provision/re-invite không chứa phone, email, Keycloak sub, token hay secret.
+
+## Member self-service chỉ đọc (P10.2)
+
+- Các endpoint member là `GET /api/v1/me/profile`, `/membership`, `/checkins`,
+  `/bookings`, `/bookings/{bookingCode}` và `/entitlements`. Tất cả chỉ nhận JWT
+  `sub`; request không nhận `memberId` hay `memberCode`.
+- `MemberPrincipalService` ánh xạ `sub -> memberId`. Truy vấn booking detail bắt
+  buộc đồng thời khớp business code và `member_id`; member dùng code của người khác
+  nhận 404 để không xác nhận tài nguyên đó tồn tại.
+- List booking dùng `count(*) OVER()`, một batch query branch và tối đa một batch
+  query cho mỗi vertical có trên trang. Một trang có tối đa 6 query, không tăng theo
+  số booking; trang rỗng chỉ chạy query booking.
+- Entitlement tách thành `groupClassPasses`, `ptSessionPasses`,
+  `privateRoomQuota` và `massageQuota` vì pass theo lượt, quota tháng và quota tuần
+  có contract khác nhau.
+- Profile không trả `MemberStatus` thô. `ACTIVE` giữ nguyên;
+  `INACTIVE`/`SUSPENDED`/`BLACKLISTED` cùng trả `ACCESS_RESTRICTED` và hướng dẫn
+  liên hệ quầy. Không trả `statusReason` hoặc nhãn đánh giá nội bộ.
+- Member đang bị hạn chế vẫn đọc được dữ liệu của chính mình; chỉ identity account
+  phải còn `ACTIVE`. P10.2 không thay đổi status-flow và không mở đường chuyển lại
+  `ACTIVE`.
 
 ## Phân quyền cập nhật member
 - `MEMBER_MANAGE`: sửa hồ sơ và submit KYC tại quầy; cấp cho Operation Manager,

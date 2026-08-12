@@ -63,6 +63,11 @@ com/gym/<module>/
 
 > **Tách admin/client chỉ ở REST adapter:** chia theo audience **chỉ** trong `adapter/in/rest/{admin,client}`. Tầng `application` và `domain` **dùng chung — KHÔNG nhân bản theo audience** (cả `Admin<X>Controller` lẫn `Client<X>Controller` cùng inject lại use case). Module chưa có endpoint cho audience nào thì bỏ luôn thư mục đó.
 
+> Endpoint dành cho member đặt trong `adapter/in/rest/member` và thuộc namespace
+> `/api/v1/me/**`. Khi một response cần ghép dữ liệu từ nhiều vertical, module
+> `selfservice` không sở hữu schema chỉ điều phối qua `<module>.api`; module này
+> không được truy cập SQL/repository hoặc sở hữu business rule của vertical.
+
 > **Khác bản gốc — đã loại JPA:** không còn `persistence/entity/` và `persistence/repository/`. Persistence model nếu cần để ở chính `persistence/` dưới dạng record/RowMapper, không phải `@Entity`.
 
 ---

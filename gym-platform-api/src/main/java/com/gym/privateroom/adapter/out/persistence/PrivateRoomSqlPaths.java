@@ -9,6 +9,9 @@ final class PrivateRoomSqlPaths {
     static final String UPDATE_STATUS = "sql/privateroom/update_status.sql";
     static final String FIND_BOOKING_BY_BOOKING_ID =
             "sql/privateroom/find_booking_by_booking_id.sql";
+    static final String FIND_BOOKING_REFS_BY_BOOKING_IDS =
+            "sql/privateroom/find_booking_refs_by_booking_ids.sql";
+    static final String FIND_QUOTA = "sql/privateroom/find_quota.sql";
     static final String FIND_RESERVATION_BY_BOOKING_ID =
             "sql/privateroom/find_reservation_by_booking_id.sql";
     static final String LOCK_ROOM = "sql/privateroom/lock_room.sql";

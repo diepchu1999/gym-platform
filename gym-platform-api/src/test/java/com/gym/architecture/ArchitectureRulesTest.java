@@ -20,6 +20,8 @@ class ArchitectureRulesTest {
 
     private static final Pattern PACKAGE_PATTERN = Pattern.compile("^\\s*package\\s+([a-zA-Z_][\\w.]*)\\s*;");
     private static final Pattern IMPORT_PATTERN = Pattern.compile("^\\s*import\\s+(?:static\\s+)?([a-zA-Z_][\\w.]*|[a-zA-Z_][\\w.]*\\.\\*)\\s*;");
+    private static final Pattern MEMBER_NAMESPACE_PATTERN = Pattern.compile("[\"']\\/api\\/v1\\/me(?:\\/|[\"'])");
+    private static final Pattern MEMBER_REQUEST_ID_PATTERN = Pattern.compile("\\b(memberId|memberCode)\\b");
     private static final List<String> DOMAIN_FORBIDDEN_PREFIXES = List.of(
             "org.springframework",
             "jakarta.",
@@ -41,6 +43,7 @@ class ArchitectureRulesTest {
             collectR3CrossModuleImportsMustGoThroughApi(sourceFile, violations);
             collectR4WriteSideMustNotDependOnReadViews(sourceFile, violations);
             collectR5PersistenceMustNotUseJpa(sourceFile, violations);
+            collectR6MemberSelfServiceMustBeOwnershipScoped(sourceFile, violations);
         }
 
         assertTrue(violations.isEmpty(), () -> "Architecture rule violations:\n" + String.join("\n", violations));
@@ -73,7 +76,7 @@ class ArchitectureRulesTest {
                     .filter(Matcher::find)
                     .map(matcher -> matcher.group(1))
                     .toList();
-            return new SourceFile(path, packageName, imports);
+            return new SourceFile(path, packageName, imports, lines);
         } catch (IOException e) {
             throw new IllegalStateException("Cannot read source file: " + readablePath(path), e);
         }
@@ -145,6 +148,33 @@ class ArchitectureRulesTest {
         }
     }
 
+    private static void collectR6MemberSelfServiceMustBeOwnershipScoped(
+            SourceFile sourceFile,
+            List<String> violations
+    ) {
+        String fileName = sourceFile.path().getFileName().toString();
+        boolean ownsMemberNamespace = fileName.endsWith("Controller.java")
+                && sourceFile.lines().stream().anyMatch(line -> MEMBER_NAMESPACE_PATTERN.matcher(line).find());
+        if (ownsMemberNamespace && !sourceFile.packageName().contains(".adapter.in.rest.member")) {
+            violations.add(sourceViolation(
+                    sourceFile,
+                    "R6",
+                    "owns /api/v1/me/** outside adapter.in.rest.member"
+            ));
+        }
+
+        if (sourceFile.packageName().contains(".adapter.in.rest.member.request")) {
+            sourceFile.lines().stream()
+                    .filter(line -> MEMBER_REQUEST_ID_PATTERN.matcher(line).find())
+                    .findFirst()
+                    .ifPresent(line -> violations.add(sourceViolation(
+                            sourceFile,
+                            "R6",
+                            "declares memberId/memberCode in a /me request; member identity must come from JWT sub"
+                    )));
+        }
+    }
+
     private static boolean isGymLayerImport(String imported, String forbiddenLayer) {
         return GymImport.parse(imported)
                 .map(gymImport -> forbiddenLayer.equals(gymImport.layer()))
@@ -177,11 +207,15 @@ class ArchitectureRulesTest {
         return "[" + rule + "] " + readablePath(sourceFile.path()) + " imports " + imported + " (" + reason + ")";
     }
 
+    private static String sourceViolation(SourceFile sourceFile, String rule, String reason) {
+        return "[" + rule + "] " + readablePath(sourceFile.path()) + " " + reason;
+    }
+
     private static String readablePath(Path path) {
         return MAIN_SOURCE_ROOT.relativize(path).toString().replace('\\', '/');
     }
 
-    private record SourceFile(Path path, String packageName, List<String> imports) {
+    private record SourceFile(Path path, String packageName, List<String> imports, List<String> lines) {
         boolean isBootstrapOrShared() {
             return module() == null || "shared".equals(module());
         }

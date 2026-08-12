@@ -1,6 +1,8 @@
 package com.gym.pt.adapter.out.persistence;
 
 import com.gym.pt.application.port.out.ReadPtPort;
+import com.gym.pt.api.PtBookingEnrichmentRef;
+import com.gym.pt.api.MemberPtPassEntitlementRef;
 import com.gym.pt.domain.PtSessionPass;
 import com.gym.shared.api.PageResponse;
 import com.gym.shared.persistence.Rows;
@@ -144,6 +146,48 @@ class PtReadAdapter implements ReadPtPort {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public List<PtBookingEnrichmentRef> findBookingRefsByBookingIds(
+            Collection<Long> bookingIds
+    ) {
+        if (bookingIds == null || bookingIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(PtSqlPaths.FIND_BOOKING_REFS_BY_BOOKING_IDS),
+                new MapSqlParameterSource("bookingIds", bookingIds),
+                (rs, rowNum) -> new PtBookingEnrichmentRef(
+                        Rows.longValue(rs, "booking_id"),
+                        Rows.string(rs, "trainer_code"),
+                        Rows.string(rs, "trainer_tier_code"),
+                        Rows.string(rs, "trainer_tier_name")
+                )
+        );
+    }
+
+    @Override
+    public List<MemberPtPassEntitlementRef> findActiveMemberPasses(
+            long memberId,
+            java.time.OffsetDateTime at
+    ) {
+        return jdbc.query(
+                sql.load(PtSqlPaths.FIND_ACTIVE_MEMBER_PASSES),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("at", at, Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new MemberPtPassEntitlementRef(
+                        Rows.string(rs, "pass_code"),
+                        Rows.string(rs, "trainer_tier_code"),
+                        Rows.string(rs, "trainer_tier_name"),
+                        Rows.intValue(rs, "total_sessions"),
+                        Rows.intValue(rs, "remaining_sessions"),
+                        Rows.dateTime(rs, "valid_from"),
+                        Rows.dateTime(rs, "valid_to"),
+                        Rows.string(rs, "status")
+                )
+        );
     }
 
     @Override

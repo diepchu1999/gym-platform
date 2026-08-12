@@ -1,6 +1,7 @@
 package com.gym.membership.adapter.out.persistence;
 
 import com.gym.membership.api.MembershipRef;
+import com.gym.membership.api.MemberMembershipRef;
 import com.gym.membership.api.PrivateRoomEntitlementRef;
 import com.gym.membership.api.MassageEntitlementRef;
 import com.gym.membership.application.port.out.ReadMembershipPort;
@@ -82,6 +83,27 @@ class MembershipReadAdapter implements ReadMembershipPort {
             );
             return Optional.ofNullable(membership);
         } catch (EmptyResultDataAccessException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<MemberMembershipRef> findActiveMemberView(long memberId) {
+        try {
+            return Optional.ofNullable(jdbc.queryForObject(
+                    sql.load(MembershipSqlPaths.FIND_ACTIVE_MEMBER_VIEW),
+                    new MapSqlParameterSource("memberId", memberId),
+                    (rs, rowNum) -> new MemberMembershipRef(
+                            rs.getString("code"),
+                            rs.getString("package_plan_code"),
+                            rs.getString("package_plan_name"),
+                            rs.getString("package_type"),
+                            rs.getString("status"),
+                            rs.getObject("effective_from", OffsetDateTime.class),
+                            rs.getObject("effective_to", OffsetDateTime.class)
+                    )
+            ));
+        } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
     }

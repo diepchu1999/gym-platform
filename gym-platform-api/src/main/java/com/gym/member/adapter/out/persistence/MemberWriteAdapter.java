@@ -81,4 +81,14 @@ class MemberWriteAdapter implements WriteMemberPort {
                 new MapSqlParameterSource("id", id)
         );
     }
+
+    @Override
+    public int linkUserAccount(long memberId, long userAccountId) {
+        return jdbc.update(
+                sql.load(MemberSqlPaths.LINK_MEMBER_USER_ACCOUNT),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("userAccountId", userAccountId, Types.BIGINT)
+        );
+    }
 }

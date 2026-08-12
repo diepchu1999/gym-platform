@@ -4,16 +4,19 @@ import com.gym.member.adapter.in.rest.admin.request.CreateMemberRequest;
 import com.gym.member.adapter.in.rest.admin.request.UpdateMemberRequest;
 import com.gym.member.adapter.in.rest.admin.request.UpdateMemberStatusRequest;
 import com.gym.member.adapter.in.rest.admin.response.MemberDetailResponse;
+import com.gym.member.adapter.in.rest.admin.response.MemberAccountProvisioningResponse;
 import com.gym.member.adapter.in.rest.admin.response.MemberListItemResponse;
 import com.gym.member.application.command.CreateMemberCommand;
 import com.gym.member.application.command.UpdateMemberCommand;
 import com.gym.member.application.command.UpdateMemberStatusCommand;
 import com.gym.member.application.port.in.CreateMemberUseCase;
+import com.gym.member.application.port.in.ProvisionMemberAccountUseCase;
 import com.gym.member.application.port.in.GetMemberUseCase;
 import com.gym.member.application.port.in.SearchMembersUseCase;
 import com.gym.member.application.port.in.UpdateMemberStatusUseCase;
 import com.gym.member.application.port.in.UpdateMemberUseCase;
 import com.gym.member.application.query.SearchMembersQuery;
+import com.gym.member.application.view.MemberAccountProvisioningResult;
 import com.gym.member.application.view.MemberDetail;
 import com.gym.security.api.BranchAuthorizationService;
 import com.gym.security.api.SecurityPermission;
@@ -38,6 +41,7 @@ class AdminMemberController {
     private final SearchMembersUseCase searchMembersUseCase;
     private final UpdateMemberUseCase updateMemberUseCase;
     private final UpdateMemberStatusUseCase updateMemberStatusUseCase;
+    private final ProvisionMemberAccountUseCase provisionMemberAccountUseCase;
     private final BranchAuthorizationService authorizationService;
 
     AdminMemberController(
@@ -46,6 +50,7 @@ class AdminMemberController {
             SearchMembersUseCase searchMembersUseCase,
             UpdateMemberUseCase updateMemberUseCase,
             UpdateMemberStatusUseCase updateMemberStatusUseCase,
+            ProvisionMemberAccountUseCase provisionMemberAccountUseCase,
             BranchAuthorizationService authorizationService
     ) {
         this.createMemberUseCase = createMemberUseCase;
@@ -53,6 +58,7 @@ class AdminMemberController {
         this.searchMembersUseCase = searchMembersUseCase;
         this.updateMemberUseCase = updateMemberUseCase;
         this.updateMemberStatusUseCase = updateMemberStatusUseCase;
+        this.provisionMemberAccountUseCase = provisionMemberAccountUseCase;
         this.authorizationService = authorizationService;
     }
 
@@ -155,5 +161,35 @@ class AdminMemberController {
                 "Member status updated",
                 MemberDetailResponse.fromDomain(updateMemberStatusUseCase.handle(code, command))
         );
+    }
+
+    @PostMapping("/{code}/user-account")
+    ApiResponse<MemberAccountProvisioningResponse> provisionAccount(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String code
+    ) {
+        var result = provisionMemberAccountUseCase.handle(code, jwt.getSubject());
+        boolean emailRequested = result.setupEmailStatus()
+                == MemberAccountProvisioningResult.SetupEmailStatus.REQUESTED;
+        String responseCode = responseCode(result, emailRequested);
+        String message = emailRequested
+                ? "Member account setup email requested"
+                : "Member account is linked, but the setup email was not sent; retry this action";
+        return ApiResponse.success(
+                responseCode,
+                message,
+                MemberAccountProvisioningResponse.fromDomain(result)
+        );
+    }
+
+    private static String responseCode(MemberAccountProvisioningResult result, boolean emailRequested) {
+        if (!emailRequested) {
+            return result.outcome() == MemberAccountProvisioningResult.Outcome.PROVISIONED
+                    ? "MEMBER_ACCOUNT_PROVISIONED_EMAIL_RETRY_REQUIRED"
+                    : "MEMBER_ACCOUNT_REINVITE_RETRY_REQUIRED";
+        }
+        return result.outcome() == MemberAccountProvisioningResult.Outcome.PROVISIONED
+                ? "MEMBER_ACCOUNT_PROVISIONED"
+                : "MEMBER_ACCOUNT_REINVITED";
     }
 }

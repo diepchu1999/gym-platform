@@ -175,13 +175,13 @@ public final class Validations {
         return value;
     }
 
-    // ---------- Phone (Vietnam: leading 0 + 9-10 digits) ----------
+    // ---------- Phone (Vietnam: canonical local form 0 + 9-10 digits) ----------
 
     /**
      * Requires a valid Vietnamese phone number.
      *
      * @param phone the raw phone value
-     * @return the trimmed phone number
+     * @return the canonical local phone number (for example +84901234567 -> 0901234567)
      * @throws DomainException if the phone is missing or malformed
      */
     public static String requirePhone(String phone) {
@@ -206,10 +206,16 @@ public final class Validations {
     }
 
     private static String validatePhoneFormat(String p) {
-        if (!p.matches("^0\\d{9,10}$")) {
+        String compact = p.replaceAll("[\\s.()-]", "");
+        String canonical = compact.startsWith("+84")
+                ? "0" + compact.substring(3)
+                : compact.startsWith("84")
+                ? "0" + compact.substring(2)
+                : compact;
+        if (!canonical.matches("^0\\d{9,10}$")) {
             throw DomainException.validation("phone is invalid");
         }
-        return p;
+        return canonical;
     }
 
     // ---------- Date / DateTime (ISO) ----------

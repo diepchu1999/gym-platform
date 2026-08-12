@@ -14,7 +14,7 @@ import java.util.Map;
 
 @RestController
 class MeController {
-    @GetMapping("/api/v1/me")
+    @GetMapping("/api/v1/admin/me")
     ApiResponse<MeResponse> me(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {
         return ApiResponse.success(
                 "CURRENT_USER_FETCHED",

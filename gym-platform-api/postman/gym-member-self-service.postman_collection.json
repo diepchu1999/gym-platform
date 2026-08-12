@@ -1,0 +1,234 @@
+{
+  "info": {
+    "name": "Gym Platform - Member Self-Service P10.2",
+    "description": "Read-only member endpoints. Obtain memberAccessToken with Authorization Code + PKCE using the gym-member-web Keycloak client before running this collection.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{memberAccessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "memberAccessToken",
+      "value": ""
+    },
+    {
+      "key": "expectedMemberCode",
+      "value": "MEM-REPLACE"
+    },
+    {
+      "key": "otherMemberCode",
+      "value": "MEM-OTHER"
+    },
+    {
+      "key": "otherMemberBookingCode",
+      "value": "BKG-OTHER-MEMBER"
+    }
+  ],
+  "item": [
+    {
+      "name": "1 - Profile ownership and safe status",
+      "item": [
+        {
+          "name": "Get own profile while attempting memberCode injection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Profile belongs to JWT member', () => { pm.response.to.have.status(200); pm.expect(json.data.code).to.eql(pm.collectionVariables.get('expectedMemberCode')); });",
+                  "pm.test('Internal status label is absent', () => pm.expect(JSON.stringify(json).toUpperCase()).not.to.include('BLACKLISTED'));",
+                  "pm.test('Member-facing status is used', () => pm.expect(['ACTIVE', 'REGISTRATION_IN_PROGRESS', 'ACCESS_RESTRICTED']).to.include(json.data.status));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"memberCode\": \"{{otherMemberCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/me/profile?memberCode={{otherMemberCode}}"
+          }
+        },
+        {
+          "name": "Fake member path has no handler",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Member cannot select another member in path', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me/members/{{otherMemberCode}}/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Read own data",
+      "item": [
+        {
+          "name": "Get active membership",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Membership read succeeds', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me/membership"
+          }
+        },
+        {
+          "name": "Get check-in history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Check-in history is paged', () => { pm.response.to.have.status(200); pm.expect(json.data.items).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me/checkins?page=0&size=20"
+          }
+        },
+        {
+          "name": "Get booking history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('Booking history is paged', () => { pm.response.to.have.status(200); pm.expect(json.data.items).to.be.an('array'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me/bookings?page=0&size=20"
+          }
+        },
+        {
+          "name": "Get entitlements by service type",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "pm.test('Entitlements have typed sections', () => { pm.response.to.have.status(200); pm.expect(data.groupClassPasses).to.be.an('array'); pm.expect(data.ptSessionPasses).to.be.an('array'); pm.expect(data).to.have.property('privateRoomQuota'); pm.expect(data).to.have.property('massageQuota'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me/entitlements"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Ownership boundary",
+      "item": [
+        {
+          "name": "Another member booking code is hidden",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cross-member booking lookup returns 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me/bookings/{{otherMemberBookingCode}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Contract denylist",
+      "item": [
+        {
+          "name": "Scan all member responses for forbidden fields",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.sendRequest({ url: pm.collectionVariables.get('baseUrl') + '/api/v1/me/profile', method: 'GET', header: { Authorization: 'Bearer ' + pm.collectionVariables.get('memberAccessToken') } }, (error, response) => { if (!error) pm.variables.set('profileForDenylist', response.text()); });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const forbidden = ['cccd', 'identityNumber', 'identityNumberMasked', 'frontImageKey', 'backImageKey', 'studentCardImageKey', 'userAccountId', 'keycloakUserId', 'sub', 'roles', 'permissions', 'employeeCode', 'costPrice', 'providerTransactionId', 'auditSnapshot', 'crmNotes', 'deviceId', 'membershipId'];",
+                  "const text = pm.variables.get('profileForDenylist') || '';",
+                  "const walk = (value, keys = []) => { if (Array.isArray(value)) value.forEach(item => walk(item, keys)); else if (value && typeof value === 'object') Object.entries(value).forEach(([key, child]) => { keys.push(key); walk(child, keys); }); return keys; };",
+                  "pm.test('Profile contains no forbidden field or internal label', () => { const keys = walk(JSON.parse(text)); forbidden.forEach(name => pm.expect(keys).not.to.include(name)); pm.expect(text.toUpperCase()).not.to.include('BLACKLISTED'); });",
+                  "pm.response.to.have.status(200);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/me/entitlements"
+          }
+        }
+      ]
+    }
+  ]
+}

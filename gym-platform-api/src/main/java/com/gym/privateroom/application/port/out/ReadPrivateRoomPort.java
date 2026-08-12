@@ -1,12 +1,15 @@
 package com.gym.privateroom.application.port.out;
 
 import com.gym.privateroom.domain.PrivateRoomStatus;
+import com.gym.privateroom.api.PrivateRoomBookingEnrichmentRef;
 import com.gym.privateroom.domain.QuotaReservationStatus;
 import com.gym.shared.api.PageResponse;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.util.Collection;
+import java.util.List;
 
 public interface ReadPrivateRoomPort {
     Optional<PrivateRoomSource> findByCode(String code);
@@ -16,6 +19,12 @@ public interface ReadPrivateRoomPort {
     PageResponse<PrivateRoomSource> search(SearchCriteria criteria);
 
     Optional<PrivateRoomBookingSource> findBookingByBookingId(long bookingId);
+
+    List<PrivateRoomBookingEnrichmentRef> findBookingRefsByBookingIds(
+            Collection<Long> bookingIds
+    );
+
+    Optional<QuotaSource> findQuota(long memberId, java.time.LocalDate month);
 
     Optional<QuotaReservationSource> findReservationByBookingId(long bookingId);
 
@@ -71,6 +80,13 @@ public interface ReadPrivateRoomPort {
             QuotaReservationStatus status,
             OffsetDateTime consumedAt,
             OffsetDateTime releasedAt
+    ) {
+    }
+
+    record QuotaSource(
+            int totalMinutes,
+            int usedMinutes,
+            int reservedMinutes
     ) {
     }
 }

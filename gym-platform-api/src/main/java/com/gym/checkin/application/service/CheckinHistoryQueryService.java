@@ -20,7 +20,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 @Service
-class CheckinHistoryQueryService implements ListMemberCheckinsUseCase, ListBranchCheckinsUseCase {
+class CheckinHistoryQueryService implements ListMemberCheckinsUseCase,
+        ListBranchCheckinsUseCase {
     private final ReadCheckinLogPort readCheckinLogPort;
     private final MemberDirectory memberDirectory;
     private final BranchDirectory branchDirectory;

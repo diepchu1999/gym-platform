@@ -55,4 +55,23 @@ class UserAccountPersistenceAdapter implements ReadUserAccountPort, WriteUserAcc
         }
         return created;
     }
+
+    @Override
+    public UserAccountRef ensureMemberAccount(NewUserAccount account) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("keycloakUserId", account.keycloakUserId(), Types.OTHER)
+                .addValue("accountType", account.accountType(), Types.VARCHAR)
+                .addValue("username", account.username(), Types.VARCHAR)
+                .addValue("email", account.email(), Types.VARCHAR);
+
+        UserAccountRef ensured = jdbc.queryForObject(
+                sql.load(UserAccountSqlPaths.ENSURE_MEMBER_USER_ACCOUNT),
+                params,
+                UserAccountRowMappers.USER_ACCOUNT_REF
+        );
+        if (ensured == null) {
+            throw new IllegalStateException("Member user account ensure did not return account");
+        }
+        return ensured;
+    }
 }

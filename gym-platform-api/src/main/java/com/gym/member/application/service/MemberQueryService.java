@@ -82,6 +82,15 @@ class MemberQueryService implements GetMemberUseCase, SearchMembersUseCase, Memb
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<MemberRef> findRefByUserAccountId(long userAccountId) {
+        if (userAccountId <= 0) {
+            throw DomainException.validation("userAccountId must be positive");
+        }
+        return readMemberPort.findRefByUserAccountId(userAccountId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<MemberRef> findRefsByIds(Collection<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return List.of();
