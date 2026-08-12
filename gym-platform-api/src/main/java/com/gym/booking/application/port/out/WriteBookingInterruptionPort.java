@@ -31,6 +31,15 @@ public interface WriteBookingInterruptionPort {
 
     InsertedInterruption insert(NewInterruption interruption);
 
+    int review(
+            String interruptionCode,
+            String expectedStatus,
+            String targetStatus,
+            long reviewerStaffId,
+            String reason,
+            OffsetDateTime reviewedAt
+    );
+
     record GuardedBooking(long id, String code, BookingStatus status) {
     }
 

@@ -3,18 +3,21 @@ package com.gym.member.adapter.in.rest.admin;
 import com.gym.member.adapter.in.rest.admin.request.CreateMemberRequest;
 import com.gym.member.adapter.in.rest.admin.request.UpdateMemberRequest;
 import com.gym.member.adapter.in.rest.admin.request.UpdateMemberStatusRequest;
+import com.gym.member.adapter.in.rest.admin.request.RestoreMemberRequest;
 import com.gym.member.adapter.in.rest.admin.response.MemberDetailResponse;
 import com.gym.member.adapter.in.rest.admin.response.MemberAccountProvisioningResponse;
 import com.gym.member.adapter.in.rest.admin.response.MemberListItemResponse;
 import com.gym.member.application.command.CreateMemberCommand;
 import com.gym.member.application.command.UpdateMemberCommand;
 import com.gym.member.application.command.UpdateMemberStatusCommand;
+import com.gym.member.application.command.RestoreMemberCommand;
 import com.gym.member.application.port.in.CreateMemberUseCase;
 import com.gym.member.application.port.in.ProvisionMemberAccountUseCase;
 import com.gym.member.application.port.in.GetMemberUseCase;
 import com.gym.member.application.port.in.SearchMembersUseCase;
 import com.gym.member.application.port.in.UpdateMemberStatusUseCase;
 import com.gym.member.application.port.in.UpdateMemberUseCase;
+import com.gym.member.application.port.in.RestoreMemberUseCase;
 import com.gym.member.application.query.SearchMembersQuery;
 import com.gym.member.application.view.MemberAccountProvisioningResult;
 import com.gym.member.application.view.MemberDetail;
@@ -42,6 +45,7 @@ class AdminMemberController {
     private final UpdateMemberUseCase updateMemberUseCase;
     private final UpdateMemberStatusUseCase updateMemberStatusUseCase;
     private final ProvisionMemberAccountUseCase provisionMemberAccountUseCase;
+    private final RestoreMemberUseCase restoreMemberUseCase;
     private final BranchAuthorizationService authorizationService;
 
     AdminMemberController(
@@ -51,6 +55,7 @@ class AdminMemberController {
             UpdateMemberUseCase updateMemberUseCase,
             UpdateMemberStatusUseCase updateMemberStatusUseCase,
             ProvisionMemberAccountUseCase provisionMemberAccountUseCase,
+            RestoreMemberUseCase restoreMemberUseCase,
             BranchAuthorizationService authorizationService
     ) {
         this.createMemberUseCase = createMemberUseCase;
@@ -59,6 +64,7 @@ class AdminMemberController {
         this.updateMemberUseCase = updateMemberUseCase;
         this.updateMemberStatusUseCase = updateMemberStatusUseCase;
         this.provisionMemberAccountUseCase = provisionMemberAccountUseCase;
+        this.restoreMemberUseCase = restoreMemberUseCase;
         this.authorizationService = authorizationService;
     }
 
@@ -179,6 +185,22 @@ class AdminMemberController {
                 responseCode,
                 message,
                 MemberAccountProvisioningResponse.fromDomain(result)
+        );
+    }
+
+    @PostMapping("/{code}/restore")
+    ApiResponse<MemberDetailResponse> restore(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String code,
+            @RequestBody RestoreMemberRequest request
+    ) {
+        return ApiResponse.success(
+                "MEMBER_STATUS_RESTORED",
+                "Member restored to ACTIVE",
+                MemberDetailResponse.fromDomain(restoreMemberUseCase.handle(
+                        code,
+                        RestoreMemberCommand.from(request.reason(), jwt.getSubject())
+                ))
         );
     }
 

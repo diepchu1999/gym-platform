@@ -99,7 +99,7 @@ class PrivateRoomBookingInterruptionService implements InterruptPrivateRoomBooki
         }
 
         OffsetDateTime interruptedAt = OffsetDateTime.now(clock);
-        boolean quotaRestored = restoreQuota(owned, interrupted, interruptedAt);
+        boolean quotaRestored = false;
         outboxRecorder.record(
                 "private_room_booking",
                 owned.ownedBooking().id(),
@@ -124,32 +124,6 @@ class PrivateRoomBookingInterruptionService implements InterruptPrivateRoomBooki
                 quotaRestored,
                 interrupted.refundEligible()
         );
-    }
-
-    private boolean restoreQuota(
-            PrivateRoomOwnedBookingSupport.OwnedPrivateRoomBooking owned,
-            BookingInterruptionRef interrupted,
-            OffsetDateTime restoredAt
-    ) {
-        if (!interrupted.quotaRestorationEligible()
-                || owned.ownedBooking().quotaMinutes() == 0) {
-            return false;
-        }
-        WritePrivateRoomPort.QuotaMoveResult result = writePort.restoreUsedQuota(
-                owned.booking().id(),
-                restoredAt
-        );
-        if (!result.consistent()) {
-            throw DomainException.conflict(
-                    "Private-room used quota is inconsistent with its booking ledger"
-            );
-        }
-        if (!result.moved()) {
-            throw DomainException.conflict(
-                    "Private-room quota was already restored: " + owned.booking().code()
-            );
-        }
-        return true;
     }
 
     private static void requireSupportedReason(String reason) {

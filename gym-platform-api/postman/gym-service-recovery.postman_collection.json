@@ -1,0 +1,176 @@
+{
+  "info": {
+    "name": "Gym Platform - P11 Service Recovery",
+    "description": "P11 manager approval, manual refund settlement, and guarded member restoration. Use separate manager and accountant tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "managerToken", "value": "" },
+    { "key": "accountantToken", "value": "" },
+    { "key": "branchCode", "value": "BR-TEST" },
+    { "key": "approveInterruptionCode", "value": "INT-000001" },
+    { "key": "rejectInterruptionCode", "value": "INT-000002" },
+    { "key": "refundCode", "value": "" },
+    { "key": "restorableMemberCode", "value": "MEM-RESTORE" },
+    { "key": "blacklistedMemberCode", "value": "MEM-BLACKLISTED" }
+  ],
+  "item": [
+    {
+      "name": "1 - Manager approval queue",
+      "item": [
+        {
+          "name": "List pending interruptions",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/admin/booking-interruptions?branchCode={{branchCode}}&approvalStatus=PENDING_APPROVAL&page=1&size=20"
+          }
+        },
+        {
+          "name": "Approve interruption",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('approved and refund is pending', () => { pm.response.to.have.status(200); pm.expect(data.approvalStatus).to.eql('APPROVED'); if (data.refund) { pm.expect(data.refund.status).to.eql('PENDING'); pm.collectionVariables.set('refundCode', data.refund.refundCode); } });"
+              ]
+            }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"BR-058 evidence reviewed and approved\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/booking-interruptions/{{approveInterruptionCode}}/approve"
+          }
+        },
+        {
+          "name": "Approve replay returns the same refund",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('approval replay is idempotent', () => { pm.response.to.have.status(200); pm.expect(data.approvalStatus).to.eql('APPROVED'); if (data.refund) { pm.expect(data.refund.refundCode).to.eql(pm.collectionVariables.get('refundCode')); } });"
+              ]
+            }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"BR-058 evidence reviewed and approved\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/booking-interruptions/{{approveInterruptionCode}}/approve"
+          }
+        },
+        {
+          "name": "Reject another interruption",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "const data = pm.response.json().data;",
+                "pm.test('rejection is terminal and creates no refund', () => { pm.response.to.have.status(200); pm.expect(data.approvalStatus).to.eql('REJECTED'); pm.expect(data.refund).to.eql(null); });"
+              ]
+            }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Evidence does not satisfy BR-058\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/booking-interruptions/{{rejectInterruptionCode}}/reject"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Accountant payout",
+      "item": [
+        {
+          "name": "Manager cannot complete own refund",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": ["pm.test('separation of duties is enforced', () => pm.response.to.have.status(403));"] }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"completionNote\": \"Paid by bank transfer\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/refunds/{{refundCode}}/complete"
+          }
+        },
+        {
+          "name": "Accountant records external payout",
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": ["const data = pm.response.json().data;", "pm.test('manual payout is completed', () => { pm.response.to.have.status(200); pm.expect(data.status).to.eql('COMPLETED'); pm.expect(data.completionNote).to.be.a('string').and.not.empty; });"]
+            }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accountantToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"completionNote\": \"Cash paid at counter; receipt RCPT-P11-001\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/refunds/{{refundCode}}/complete"
+          }
+        },
+        {
+          "name": "Completed payout replay is idempotent",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": ["pm.test('settlement replay returns completed result', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.status).to.eql('COMPLETED'); });"] }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{accountantToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"completionNote\": \"Cash paid at counter; receipt RCPT-P11-001\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/refunds/{{refundCode}}/complete"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Member restoration",
+      "item": [
+        {
+          "name": "Restore inactive or suspended member",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": ["pm.test('member is restored to ACTIVE', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.status).to.eql('ACTIVE'); });"] }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Manager completed restoration review\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/members/{{restorableMemberCode}}/restore"
+          }
+        },
+        {
+          "name": "Blacklisted member cannot be restored",
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": ["pm.test('BLACKLISTED remains blocked', () => { pm.response.to.have.status(409); pm.expect(pm.response.text()).to.include('cannot be restored from status BLACKLISTED'); });"] }
+          }],
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"reason\": \"Attempted restoration\"\n}" },
+            "url": "{{baseUrl}}/api/v1/admin/members/{{blacklistedMemberCode}}/restore"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -59,7 +59,8 @@ Booking Interruption:
 - Lưu reason, resolution, approval status, restoration eligibility, tài nguyên
   cũ/mới và nhân viên ghi nhận.
 - `approval_status` khai sẵn `NOT_REQUIRED`, `PENDING_APPROVAL`, `APPROVED`,
-  `REJECTED`; P5 chỉ tạo hai trạng thái đầu và chưa thực thi duyệt/hoàn tiền.
+  `REJECTED`. P11 cung cấp hàng chờ branch-scoped và action guarded để quản lý
+  duyệt hoặc từ chối; một interruption chỉ được quyết định một lần.
 
 ## Hold chờ thanh toán
 - Thời lượng server-side: `BOOKING_PAYMENT_HOLD_DURATION=PT15M`; client không
@@ -78,10 +79,12 @@ Booking Interruption:
   thẳng `NO_SHOW` khi đạt `start_time + 30 phút`.
 - `CANCELLED`, `NO_SHOW`, `EXPIRED`, `ABORTED` release slot trong cùng transaction và ghi
   `booking_event`.
-- Huỷ chỉ tính và ghi nhận `restorationEligible`, `refundEligible`,
-  `quotaRestorationEligible` vào outbox. P5 chưa thực thi hoàn tiền/quota.
-- `CHECKED_IN`/`IN_PROGRESS -> ABORTED` chỉ ghi nhận resolution và eligibility;
-  không hoàn tiền/quota và không phát bù đắp trong P5.
+- Huỷ và interruption ghi snapshot `restorationEligible`, `refundEligible`,
+  `quotaRestorationEligible`; P11 dùng đúng snapshot này khi duyệt, không tính
+  lại policy.
+- `CHECKED_IN`/`IN_PROGRESS -> ABORTED` không tự hoàn quyền lợi. Hai trường hợp
+  BR-058 ở `PENDING_APPROVAL` chỉ phục hồi sau khi được duyệt; từ chối không phục
+  hồi gì.
 - Chấn thương nặng do lỗi nhân viên và sự cố cơ sở vật chất tạo
   `REFUND_PENDING/PENDING_APPROVAL`. PT bận mà không có người thay tạo
   `COMPENSATION_PENDING/NOT_REQUIRED`; khách tự dừng/lý do khác tạo `NONE`.
@@ -119,6 +122,23 @@ Booking Interruption:
 - `POST /api/v1/admin/bookings/{bookingCode}/mark-no-show`
 - `POST /api/v1/admin/bookings/{bookingCode}/interrupt`
 - `POST /api/v1/admin/bookings/{bookingCode}/reassign-resource`
+- `GET /api/v1/admin/booking-interruptions?branchCode=...&approvalStatus=PENDING_APPROVAL&page=1&size=20`
+- `GET /api/v1/admin/booking-interruptions/{interruptionCode}`
+- `POST /api/v1/admin/booking-interruptions/{interruptionCode}/approve`
+- `POST /api/v1/admin/booking-interruptions/{interruptionCode}/reject`
+
+## Rollout P11 và dữ liệu lịch sử
+
+- Migration không tự quyết định thay người vận hành: mọi dòng
+  `PENDING_APPROVAL` có từ trước vẫn ở hàng chờ sau khi deploy và phải được duyệt
+  hoặc từ chối bình thường.
+- Các bản cài đặt cũ có thể đã hoàn quota private room quá sớm trước khi duyệt.
+  Khi duyệt, P11 nhận diện `quota_restored_at` và không hoàn lần hai; migration
+  không tự thu hồi quota lịch sử vì số phút đó có thể đã được dùng tiếp. Khi từ
+  chối một dòng lịch sử thuộc trường hợp này, vận hành phải đối soát thủ công.
+- Backlog ngay sau P11: bổ sung endpoint ghi nhận interruption cho group class và
+  massage. P11 chỉ thực thi duyệt trên interruption đã tồn tại, không mở thêm
+  đường ghi sự cố cho hai vertical này.
 
 ## Race Conditions
 - Hai member đặt slot lớp cuối cùng.
@@ -141,4 +161,4 @@ staff-confirm chỉ để phục vụ test.
 
 Booking creation ghi `BookingCreated` vào transactional outbox. Các transition
 `CONFIRMED`, `CANCELLED`, `NO_SHOW`, `EXPIRED`, `ABORTED` và đổi tài nguyên cũng
-ghi event/outbox tương ứng; P5 chưa có relay/Kafka publisher.
+ghi event/outbox tương ứng; polling relay in-process được bổ sung tại P9.

@@ -10,6 +10,8 @@ LEAD -> REGISTERED -> KYC_PENDING -> ACTIVE
 ACTIVE -> INACTIVE
 ACTIVE -> SUSPENDED
 ACTIVE -> BLACKLISTED
+INACTIVE -> ACTIVE
+SUSPENDED -> ACTIVE
 ```
 
 Ý nghĩa:
@@ -25,8 +27,10 @@ Luồng tự động nội bộ:
 - KYC được duyệt hoặc membership chuyển `PENDING_PAYMENT -> ACTIVE` có thể nâng
   member từ `REGISTERED`/`KYC_PENDING` lên `ACTIVE`.
 - Luồng tự động không được mở lại member đang `INACTIVE`, `SUSPENDED` hoặc
-  `BLACKLISTED`; các thay đổi status của admin phải đi qua
-  `MEMBER_STATUS_MANAGE` và state-flow ở trên.
+  `BLACKLISTED`.
+- `INACTIVE`/`SUSPENDED -> ACTIVE` chỉ đi qua action khôi phục có
+  `MEMBER_STATUS_RESTORE`, lý do bắt buộc và audit. `BLACKLISTED` vẫn là ngõ cụt
+  trong hệ thống. Khôi phục member không thay đổi membership hoặc hợp đồng.
 
 ## Trạng thái KYC / Verification
 
@@ -121,11 +125,29 @@ Ghi chú:
 - Booking trả phí nên bắt đầu ở PENDING_PAYMENT và hết hạn nếu không thanh toán trong thời gian giữ chỗ.
 - `WAITING_CUSTOMER_CONFIRMATION` là tùy chọn; scheduler được phép chuyển
   `CONFIRMED` thẳng sang `NO_SHOW` tại `start_time + 30 phút`.
-- Không cho huỷ sau `CHECKED_IN`. `REFUNDED` chỉ xuất hiện sau khi restoration
-  thực tế hoàn tất; P5 hiện chỉ ghi nhận eligibility.
+- Không cho huỷ sau `CHECKED_IN`. `REFUNDED` được giữ cho projection trạng thái
+  booking sau hoàn tiền về sau; P11 giữ booking sự cố ở `ABORTED` và theo dõi
+  phục hồi qua approval status cùng refund riêng.
 - `ABORTED` là buổi đã bắt đầu nhưng phải dừng giữa chừng theo BR-056…059. Khi
   vào trạng thái này, các resource slot còn hoạt động được nhả trong cùng
   transaction. Đổi tài nguyên thành công không đổi trạng thái booking.
+
+## Trạng thái duyệt phục hồi và hoàn tiền thủ công
+
+```text
+PENDING_APPROVAL -> APPROVED
+PENDING_APPROVAL -> REJECTED
+
+APPROVED + có tiền cần hoàn -> refund PENDING -> COMPLETED
+```
+
+- `REJECTED` là terminal: không phục hồi tiền, buổi hoặc quota.
+- Khi `APPROVED`, quyền lợi được phục hồi theo snapshot eligibility đã lưu; không
+  tính lại policy theo trạng thái hiện tại.
+- Refund `PENDING` nghĩa là đã được duyệt nhưng kế toán chưa ghi nhận chi tiền
+  ngoài hệ thống. Người hoàn tất phải khác người duyệt và phải ghi chú.
+- `FAILED` vẫn được giữ trong schema refund cho luồng xử lý thất bại sau này;
+  P11 chưa có action chuyển vào trạng thái này.
 
 ## Trạng thái Class Session
 
