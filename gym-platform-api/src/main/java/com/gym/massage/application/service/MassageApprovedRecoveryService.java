@@ -3,6 +3,7 @@ package com.gym.massage.application.service;
 import com.gym.massage.api.MassageApprovedRecovery;
 import com.gym.massage.application.port.out.ReadMassagePort;
 import com.gym.massage.application.port.out.WriteMassagePort;
+import com.gym.massage.domain.MassageRecoveryCreditPolicy;
 import com.gym.shared.error.DomainException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +23,13 @@ class MassageApprovedRecoveryService implements MassageApprovedRecovery {
 
     @Override
     @Transactional
-    public RestorationResult restoreQuota(long bookingId, OffsetDateTime restoredAt) {
+    public RestorationResult restoreQuota(
+            long bookingId,
+            String interruptionCode,
+            OffsetDateTime restoredAt
+    ) {
         ReadMassagePort.MassageBookingSource booking = requireBooking(bookingId);
-        if (!booking.freeQuotaUsed() || booking.weeklyUsageId() == null) {
+        if (!booking.freeQuotaUsed()) {
             throw DomainException.conflict(
                     "Approved massage recovery has no free quota to restore"
             );
@@ -32,21 +37,28 @@ class MassageApprovedRecoveryService implements MassageApprovedRecovery {
         if (booking.freeQuotaRestoredAt() != null) {
             return new RestorationResult(false, true);
         }
-        WriteMassagePort.QuotaRestoreResult result = writePort.restoreFreeQuota(
-                bookingId,
-                restoredAt
-        );
-        if (!result.consistent()) {
+        if (booking.sourceVipMembershipId() == null) {
             throw DomainException.conflict(
-                    "Massage free quota is inconsistent with its booking ledger"
+                    "Massage recovery credit could not be granted; the source VIP membership snapshot is missing"
             );
         }
-        if (!result.restored()) {
+        OffsetDateTime requestedExpiry = MassageRecoveryCreditPolicy.expiresAt(
+                restoredAt,
+                booking.sourceVipValidTo()
+        );
+        Optional<WriteMassagePort.GrantedRecoveryCredit> granted =
+                writePort.grantRecoveryCredit(
+                bookingId,
+                interruptionCode,
+                restoredAt,
+                requestedExpiry
+        );
+        if (granted.isEmpty()) {
             ReadMassagePort.MassageBookingSource current = requireBooking(bookingId);
             if (current.freeQuotaRestoredAt() != null) {
                 return new RestorationResult(false, true);
             }
-            throw DomainException.conflict("Massage free quota could not be restored");
+            throw DomainException.conflict("Massage recovery credit was concurrently claimed");
         }
         return new RestorationResult(true, false);
     }

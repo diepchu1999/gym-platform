@@ -31,6 +31,10 @@ public interface ReadMassagePort {
 
     Optional<MassageBookingSource> findBookingByBookingId(long bookingId);
 
+    Optional<RecoveryCreditSource> findRecoveryCreditBySourceBooking(long bookingId);
+
+    boolean existsAvailableRecoveryCredit(long memberId, OffsetDateTime at);
+
     List<MassageBookingEnrichmentRef> findBookingRefsByBookingIds(
             Collection<Long> bookingIds
     );
@@ -110,8 +114,58 @@ public interface ReadMassagePort {
             Long weeklyUsageId,
             OffsetDateTime freeQuotaRestoredAt,
             Long paymentOrderId,
+            Long recoveryCreditId,
+            Long sourceVipMembershipId,
+            OffsetDateTime sourceVipValidTo,
             String currency,
             OffsetDateTime createdAt
+    ) {
+        public MassageBookingSource(
+                long id,
+                long bookingId,
+                long serviceId,
+                long roomId,
+                long massageStaffId,
+                boolean freeQuotaUsed,
+                BigDecimal paidAmount,
+                Long weeklyUsageId,
+                OffsetDateTime freeQuotaRestoredAt,
+                Long paymentOrderId,
+                String currency,
+                OffsetDateTime createdAt
+        ) {
+            this(
+                    id,
+                    bookingId,
+                    serviceId,
+                    roomId,
+                    massageStaffId,
+                    freeQuotaUsed,
+                    paidAmount,
+                    weeklyUsageId,
+                    freeQuotaRestoredAt,
+                    paymentOrderId,
+                    null,
+                    null,
+                    null,
+                    currency,
+                    createdAt
+            );
+        }
+    }
+
+    record RecoveryCreditSource(
+            long id,
+            String code,
+            long memberId,
+            long sourceBookingId,
+            String sourceInterruptionCode,
+            long sourceVipMembershipId,
+            OffsetDateTime sourceVipValidTo,
+            OffsetDateTime grantedAt,
+            OffsetDateTime expiresAt,
+            Long consumedByBookingId,
+            OffsetDateTime consumedAt
     ) {
     }
 }

@@ -16,6 +16,7 @@ SELECT interruption.id,
        interruption.occurred_at,
        interruption.reviewed_at,
        interruption.decision_reason,
+       interruption.source_group_incident_code,
        count(*) OVER() AS total_count
 FROM booking.booking_interruption interruption
 JOIN booking.booking booking ON booking.id = interruption.booking_id

@@ -45,6 +45,19 @@ Manage group class add-on packages, class sessions, booking, attendance, and cap
 7. Instructor/receptionist confirms attendance.
 8. Booking completes.
 
+### Incident after the class has started
+
+`POST /api/v1/admin/group-classes/sessions/{sessionCode}/interrupt` records one
+BR-058 incident for an `ONGOING` session. The session becomes terminal
+`ABORTED`, releasing the room and instructor schedules. Only `CHECKED_IN` or
+`IN_PROGRESS` bookings receive a `PENDING_APPROVAL` interruption; members who
+have not checked in are gym-cancelled under BR-024 and stay outside BR-058.
+
+A `class_session_incident` groups the per-member interruptions. A session can
+have one incident, and an incident-booking pair can have one child. Managers
+approve or reject the complete group atomically; direct child review is blocked
+to prevent a partially reviewed group.
+
 The unique index on `source_order_id` ensures one order creates at most one
 class pass, including repeated provider payment callbacks.
 
@@ -111,6 +124,7 @@ Class Booking Detail:
 - `GET|POST /api/v1/admin/group-classes/sessions`
 - `GET /api/v1/admin/group-classes/sessions/{sessionCode}`
 - `POST /api/v1/admin/group-classes/sessions/{sessionCode}/open|start|complete|cancel`
+- `POST /api/v1/admin/group-classes/sessions/{sessionCode}/interrupt`
 - `POST /api/v1/admin/group-classes/sessions/{sessionCode}/bookings`
 - `GET /api/v1/admin/group-classes/sessions/{sessionCode}/bookings`
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-member-request`
@@ -119,6 +133,9 @@ Class Booking Detail:
 
 Generic booking write actions reject `GROUP_CLASS`; the group-class module calls
 narrow `booking.api` ports so booking and entitlement records stay in one transaction.
+The grouped manager queue is exposed at
+`/api/v1/admin/class-session-interruptions`, with
+`/{incidentCode}/approve|reject` actions.
 
 ## Technical Notes
 
@@ -129,6 +146,10 @@ with the declared room data without introducing a cross-schema constraint.
 
 TODO (branch module): if a room capacity is later reduced below the capacity of
 existing scheduled classes, those classes are not automatically invalidated.
+
+The migration introducing `ABORTED` drops and rebuilds both GiST exclusion
+constraints. This takes an `ACCESS EXCLUSIVE` lock; schedule deployment once the
+table is large because class-session writes are blocked during index rebuild.
 
 ## Race Conditions
 

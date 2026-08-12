@@ -18,6 +18,10 @@ public interface WriteGroupClassPort {
 
     int cancelEmptySession(String sessionCode);
 
+    Optional<InsertedClassIncident> insertIncident(NewClassIncident incident);
+
+    int abortSession(String sessionCode);
+
     void lockTrialEntitlement(long memberId);
 
     int consumeClassPass(
@@ -56,6 +60,18 @@ public interface WriteGroupClassPort {
     }
 
     record InsertedClassSession(long id, String code) {
+    }
+
+    record NewClassIncident(
+            long classSessionId,
+            long branchId,
+            String reason,
+            long createdByStaffId,
+            OffsetDateTime occurredAt
+    ) {
+    }
+
+    record InsertedClassIncident(long id, String code) {
     }
 
     record NewClassBooking(

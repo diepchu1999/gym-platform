@@ -140,7 +140,9 @@ class MembershipReadAdapter implements ReadMembershipPort {
                         .addValue("at", at, Types.TIMESTAMP_WITH_TIMEZONE),
                 (rs, rowNum) -> new MassageEntitlementRef(
                         rs.getBoolean("is_vip"),
-                        rs.getInt("free_sessions_per_week")
+                        rs.getInt("free_sessions_per_week"),
+                        com.gym.shared.persistence.Rows.longOrNull(rs, "membership_id"),
+                        com.gym.shared.persistence.Rows.dateTime(rs, "effective_to")
                 )
         );
         return entitlement == null

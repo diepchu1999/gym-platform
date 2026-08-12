@@ -50,6 +50,20 @@ and paid massage bookings.
 - When multiple VIP memberships are simultaneously effective, the highest
   entitlement is used; entitlements are not added together.
 
+## BR-069 recovery credit
+
+When a manager approves an interruption for a free booking, the system does not
+modify a past weekly counter. It grants one single-use
+`massage_recovery_credit`, expiring at the earlier of 30 days after approval or
+the source VIP membership's end. The next booking claims an eligible credit by
+guarded update before attempting weekly quota, so concurrent requests cannot
+consume the same credit.
+
+`free_quota_restored_at` is the shared claim marker for valid cancellation and
+interruption recovery. If cancellation already restored the entitlement,
+approval cannot grant another credit. Paid bookings receive no credit and keep
+using P11's refund path.
+
 ## Resources and race conditions
 
 Each booking creates two resource slots in the same transaction:
@@ -74,6 +88,9 @@ converted to a paid booking.
 3. The system consumes one session, creates a `CONFIRMED` booking with both
    resource slots, and records the massage ledger in one transaction.
 4. Check-in, start, completion, and cancellation all use massage-owned actions.
+
+5. A recovery credit is claimed before weekly entitlement. If that booking is
+   validly cancelled, the credit is reopened only while it remains unexpired.
 
 ### Paid booking
 
@@ -109,6 +126,7 @@ permission is not incorrectly restricted by this ownership check.
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/no-show`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/start`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/complete`
+- `POST /api/v1/admin/massage/bookings/{bookingCode}/interrupt`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-member-request`
 - `POST /api/v1/admin/massage/bookings/{bookingCode}/cancel-by-gym`
 - `POST /api/v1/admin/orders/massage-purchase`

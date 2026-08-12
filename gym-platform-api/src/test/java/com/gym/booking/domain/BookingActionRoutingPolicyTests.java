@@ -20,7 +20,7 @@ class BookingActionRoutingPolicyTests {
         );
 
         assertEquals(
-                "GROUP_CLASS booking actions must use the group-class endpoints",
+                "GROUP_CLASS booking actions must use the /api/v1/admin/group-classes endpoints",
                 exception.getMessage()
         );
     }
@@ -46,7 +46,7 @@ class BookingActionRoutingPolicyTests {
         );
 
         assertEquals(
-                "PT booking actions must use the PT endpoints",
+                "PT booking actions must use the /api/v1/admin/pt/bookings endpoints",
                 exception.getMessage()
         );
     }
@@ -61,7 +61,7 @@ class BookingActionRoutingPolicyTests {
         );
 
         assertEquals(
-                "PRIVATE_ROOM booking actions must use the private-room endpoints",
+                "PRIVATE_ROOM booking actions must use the /api/v1/admin/private-rooms/bookings endpoints",
                 exception.getMessage()
         );
     }
@@ -76,7 +76,7 @@ class BookingActionRoutingPolicyTests {
         );
 
         assertEquals(
-                "MASSAGE booking actions must use the massage endpoints",
+                "MASSAGE booking actions must use the /api/v1/admin/massage/bookings endpoints",
                 exception.getMessage()
         );
     }

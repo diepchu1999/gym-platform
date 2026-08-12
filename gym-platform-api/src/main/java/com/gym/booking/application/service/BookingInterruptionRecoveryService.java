@@ -2,6 +2,7 @@ package com.gym.booking.application.service;
 
 import com.gym.booking.api.BookingInterruptionRecovery;
 import com.gym.booking.api.BookingInterruptionRecoveryRef;
+import com.gym.booking.api.GroupInterruptionRecoverySummaryRef;
 import com.gym.booking.application.port.out.ReadBookingPort;
 import com.gym.booking.application.port.out.WriteBookingInterruptionPort;
 import com.gym.shared.api.PageResponse;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.util.List;
 
 @Service
 class BookingInterruptionRecoveryService implements BookingInterruptionRecovery {
@@ -35,6 +37,30 @@ class BookingInterruptionRecoveryService implements BookingInterruptionRecovery 
     public Optional<BookingInterruptionRecoveryRef> findByCode(String interruptionCode) {
         return readPort.findInterruptionByCode(
                 Validations.requireText(interruptionCode, "interruptionCode")
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BookingInterruptionRecoveryRef> findByGroupIncidentCode(String incidentCode) {
+        return readPort.findInterruptionsByGroupIncident(
+                Validations.requireText(incidentCode, "incidentCode")
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<GroupInterruptionRecoverySummaryRef> findGroupPage(
+            long branchId,
+            String approvalStatus,
+            int page,
+            int size
+    ) {
+        return readPort.findGroupInterruptionPage(
+                branchId,
+                approvalStatus,
+                page,
+                size
         );
     }
 

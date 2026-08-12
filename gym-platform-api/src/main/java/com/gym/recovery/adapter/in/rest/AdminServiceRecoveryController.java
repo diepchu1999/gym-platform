@@ -4,6 +4,7 @@ import com.gym.recovery.adapter.in.rest.request.CompleteRefundRequest;
 import com.gym.recovery.adapter.in.rest.request.ReviewInterruptionRequest;
 import com.gym.recovery.adapter.in.rest.response.InterruptionRecoveryResponse;
 import com.gym.recovery.adapter.in.rest.response.RefundResponse;
+import com.gym.recovery.adapter.in.rest.response.GroupInterruptionRecoveryResponse;
 import com.gym.recovery.application.port.in.ManageServiceRecoveryUseCase;
 import com.gym.recovery.application.port.in.QueryServiceRecoveryUseCase;
 import com.gym.shared.api.ApiResponse;
@@ -108,6 +109,77 @@ class AdminServiceRecoveryController {
                                 jwt.getSubject()
                         )
                 )
+        );
+    }
+
+    @GetMapping("/class-session-interruptions")
+    ApiResponse<PageResponse<GroupInterruptionRecoveryResponse>> findGroupInterruptions(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam String branchCode,
+            @RequestParam(required = false) String approvalStatus,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
+    ) {
+        PageParams params = PageParams.normalize(page, size, DEFAULT_SIZE, MAX_SIZE);
+        return ApiResponse.success(
+                "CLASS_SESSION_INTERRUPTION_RECOVERIES_SEARCHED",
+                "Class-session interruption recoveries fetched",
+                queryRecovery.findGroupInterruptions(
+                                branchCode,
+                                approvalStatus,
+                                params.pageIndex(),
+                                params.size(),
+                                jwt.getSubject()
+                        )
+                        .map(GroupInterruptionRecoveryResponse::fromDomain)
+        );
+    }
+
+    @GetMapping("/class-session-interruptions/{incidentCode}")
+    ApiResponse<GroupInterruptionRecoveryResponse> getGroupInterruption(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String incidentCode
+    ) {
+        return ApiResponse.success(
+                "CLASS_SESSION_INTERRUPTION_RECOVERY_FETCHED",
+                "Class-session interruption recovery fetched",
+                GroupInterruptionRecoveryResponse.fromDomain(
+                        queryRecovery.getGroupInterruption(incidentCode, jwt.getSubject())
+                )
+        );
+    }
+
+    @PostMapping("/class-session-interruptions/{incidentCode}/approve")
+    ApiResponse<GroupInterruptionRecoveryResponse> approveGroup(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String incidentCode,
+            @RequestBody ReviewInterruptionRequest request
+    ) {
+        return ApiResponse.success(
+                "CLASS_SESSION_INTERRUPTION_RECOVERY_APPROVED",
+                "Class-session interruption recovery approved",
+                GroupInterruptionRecoveryResponse.fromDomain(manageRecovery.approveGroup(
+                        incidentCode,
+                        request.reason(),
+                        jwt.getSubject()
+                ))
+        );
+    }
+
+    @PostMapping("/class-session-interruptions/{incidentCode}/reject")
+    ApiResponse<GroupInterruptionRecoveryResponse> rejectGroup(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String incidentCode,
+            @RequestBody ReviewInterruptionRequest request
+    ) {
+        return ApiResponse.success(
+                "CLASS_SESSION_INTERRUPTION_RECOVERY_REJECTED",
+                "Class-session interruption recovery rejected",
+                GroupInterruptionRecoveryResponse.fromDomain(manageRecovery.rejectGroup(
+                        incidentCode,
+                        request.reason(),
+                        jwt.getSubject()
+                ))
         );
     }
 

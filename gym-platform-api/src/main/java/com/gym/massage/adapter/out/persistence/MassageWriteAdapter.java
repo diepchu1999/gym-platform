@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -198,6 +199,29 @@ class MassageWriteAdapter implements WriteMassagePort {
     }
 
     @Override
+    public Optional<ConsumedRecoveryCredit> consumeRecoveryCredit(
+            long memberId,
+            long bookingId,
+            OffsetDateTime eligibleAt,
+            OffsetDateTime consumedAt
+    ) {
+        return jdbc.query(
+                sql.load(MassageSqlPaths.CONSUME_RECOVERY_CREDIT),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("bookingId", bookingId, Types.BIGINT)
+                        .addValue("eligibleAt", eligibleAt, Types.TIMESTAMP_WITH_TIMEZONE)
+                        .addValue("consumedAt", consumedAt, Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new ConsumedRecoveryCredit(
+                        Rows.longValue(rs, "id"),
+                        Rows.string(rs, "credit_code"),
+                        Rows.longValue(rs, "source_vip_membership_id"),
+                        Rows.dateTime(rs, "source_vip_valid_to")
+                )
+        ).stream().findFirst();
+    }
+
+    @Override
     public InsertedMassageBooking insertBooking(NewMassageBooking booking) {
         InsertedMassageBooking inserted = jdbc.queryForObject(
                 sql.load(MassageSqlPaths.INSERT_BOOKING),
@@ -209,6 +233,17 @@ class MassageWriteAdapter implements WriteMassagePort {
                         .addValue("freeQuotaUsed", booking.freeQuotaUsed(), Types.BOOLEAN)
                         .addValue("paidAmount", booking.paidAmount(), Types.NUMERIC)
                         .addValue("weeklyUsageId", booking.weeklyUsageId(), Types.BIGINT)
+                        .addValue("recoveryCreditId", booking.recoveryCreditId(), Types.BIGINT)
+                        .addValue(
+                                "sourceVipMembershipId",
+                                booking.sourceVipMembershipId(),
+                                Types.BIGINT
+                        )
+                        .addValue(
+                                "sourceVipValidTo",
+                                booking.sourceVipValidTo(),
+                                Types.TIMESTAMP_WITH_TIMEZONE
+                        )
                         .addValue("currency", booking.currency(), Types.VARCHAR),
                 (rs, rowNum) -> new InsertedMassageBooking(Rows.longValue(rs, "id"))
         );
@@ -251,6 +286,28 @@ class MassageWriteAdapter implements WriteMassagePort {
             throw new IllegalStateException("Massage quota restoration returned no row");
         }
         return result;
+    }
+
+    @Override
+    public Optional<GrantedRecoveryCredit> grantRecoveryCredit(
+            long bookingId,
+            String interruptionCode,
+            OffsetDateTime grantedAt,
+            OffsetDateTime expiresAt
+    ) {
+        return jdbc.query(
+                sql.load(MassageSqlPaths.GRANT_RECOVERY_CREDIT),
+                new MapSqlParameterSource()
+                        .addValue("bookingId", bookingId, Types.BIGINT)
+                        .addValue("interruptionCode", interruptionCode, Types.VARCHAR)
+                        .addValue("grantedAt", grantedAt, Types.TIMESTAMP_WITH_TIMEZONE)
+                        .addValue("expiresAt", expiresAt, Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new GrantedRecoveryCredit(
+                        Rows.longValue(rs, "id"),
+                        Rows.string(rs, "credit_code"),
+                        Rows.dateTime(rs, "expires_at")
+                )
+        ).stream().findFirst();
     }
 
     private static WeeklyUsageBalance weeklyUsage(

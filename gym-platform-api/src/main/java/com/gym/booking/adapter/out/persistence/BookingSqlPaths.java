@@ -37,12 +37,18 @@ final class BookingSqlPaths {
             "sql/booking/release_active_booking_resource.sql";
     static final String INSERT_INTERRUPTION =
             "sql/booking/insert_booking_interruption.sql";
+    static final String ABORT_GROUP = "sql/booking/abort_booking_group.sql";
     static final String FIND_INTERRUPTION_BY_CODE =
             "sql/booking/find_booking_interruption_by_code.sql";
     static final String FIND_INTERRUPTION_PAGE =
             "sql/booking/find_booking_interruption_page.sql";
     static final String REVIEW_INTERRUPTION =
             "sql/booking/review_booking_interruption.sql";
+    static final String LOCK_BY_IDS = "sql/booking/lock_bookings_by_ids.sql";
+    static final String FIND_INTERRUPTION_BY_GROUP =
+            "sql/booking/find_booking_interruptions_by_group.sql";
+    static final String FIND_GROUP_INTERRUPTION_PAGE =
+            "sql/booking/find_group_interruption_page.sql";
 
     private BookingSqlPaths() {
     }

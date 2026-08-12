@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.Set;
 
 @Service
 class ClassBookingCancellationService implements CancelClassBookingUseCase {
@@ -125,6 +126,47 @@ class ClassBookingCancellationService implements CancelClassBookingUseCase {
                     actor
             );
         }
+    }
+
+    int cancelUnarrivedAfterIncident(
+            ReadGroupClassPort.ClassSessionSource session,
+            StaffPrincipalRef actor,
+            Set<Long> interruptedBookingIds
+    ) {
+        List<ReadGroupClassPort.ClassBookingSource> classBookings =
+                readPort.listClassBookingsBySessionId(session.id());
+        Map<Long, BookingRef> bookings = bookingDirectory.findRefsByIds(
+                        classBookings.stream()
+                                .map(ReadGroupClassPort.ClassBookingSource::bookingId)
+                                .toList()
+                )
+                .stream()
+                .collect(Collectors.toMap(BookingRef::id, Function.identity()));
+        int cancelled = 0;
+        for (ReadGroupClassPort.ClassBookingSource classBooking : classBookings) {
+            if (interruptedBookingIds.contains(classBooking.bookingId())) {
+                continue;
+            }
+            BookingRef booking = bookings.get(classBooking.bookingId());
+            if (booking == null) {
+                throw DomainException.conflict(
+                        "Class incident references a missing booking"
+                );
+            }
+            if (isTerminalAfterSessionStart(booking.status())) {
+                continue;
+            }
+            cancelOwned(
+                    booking,
+                    classBooking,
+                    session,
+                    CancelClassBookingCommand.CancellationOrigin.GYM,
+                    "Class session aborted before member check-in",
+                    actor
+            );
+            cancelled++;
+        }
+        return cancelled;
     }
 
     private ClassBookingCancellationDetail cancelOwned(
@@ -248,5 +290,12 @@ class ClassBookingCancellationService implements CancelClassBookingUseCase {
 
     private static boolean isAlreadyCancelled(String status) {
         return "CANCELLED".equals(status) || "REFUNDED".equals(status);
+    }
+
+    private static boolean isTerminalAfterSessionStart(String status) {
+        return switch (status) {
+            case "CANCELLED", "REFUNDED", "NO_SHOW", "COMPLETED", "ABORTED", "EXPIRED" -> true;
+            default -> false;
+        };
     }
 }

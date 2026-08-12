@@ -154,6 +154,7 @@ OPEN_FOR_BOOKING -> FULL
 FULL -> OPEN_FOR_BOOKING
 OPEN_FOR_BOOKING -> ONGOING -> COMPLETED
 FULL -> ONGOING -> COMPLETED
+ONGOING -> ABORTED
 SCHEDULED -> CANCELLED
 OPEN_FOR_BOOKING -> CANCELLED
 FULL -> CANCELLED
@@ -161,6 +162,22 @@ FULL -> CANCELLED
 
 `FULL -> OPEN_FOR_BOOKING` occurs when a booking is cancelled and its slot is
 restored before the class starts.
+`ABORTED` is terminal and is used only when a BR-058 incident ends a class that
+has started. Checked-in bookings become `ABORTED`; members who have not checked
+in are gym-cancelled under BR-024. Incident approval or rejection applies
+atomically to every child interruption.
+
+Massage recovery credit follows:
+
+```text
+AVAILABLE -> CONSUMED
+AVAILABLE -> EXPIRED (after 30 days or when the source VIP membership expires)
+CONSUMED -> AVAILABLE (eligible cancellation while the credit remains valid)
+```
+
+Credits are claimed before weekly massage entitlement.
+`free_quota_restored_at` prevents one booking from being restored by
+cancellation and also producing another credit through interruption approval.
 
 ## Class Pass Status
 

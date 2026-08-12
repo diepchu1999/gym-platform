@@ -5,7 +5,11 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 
 public interface MassageApprovedRecovery {
-    RestorationResult restoreQuota(long bookingId, OffsetDateTime restoredAt);
+    RestorationResult restoreQuota(
+            long bookingId,
+            String interruptionCode,
+            OffsetDateTime restoredAt
+    );
 
     Optional<RefundQuote> findRefundQuote(long bookingId);
 

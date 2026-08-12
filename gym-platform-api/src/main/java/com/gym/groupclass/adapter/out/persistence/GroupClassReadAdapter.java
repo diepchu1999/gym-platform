@@ -3,6 +3,7 @@ package com.gym.groupclass.adapter.out.persistence;
 import com.gym.groupclass.application.port.out.ReadGroupClassPort;
 import com.gym.groupclass.api.GroupClassBookingEnrichmentRef;
 import com.gym.groupclass.api.MemberClassPassEntitlementRef;
+import com.gym.groupclass.api.GroupClassIncidentRef;
 import com.gym.groupclass.domain.ClassPass;
 import com.gym.shared.api.PageResponse;
 import com.gym.shared.persistence.Rows;
@@ -74,6 +75,41 @@ class GroupClassReadAdapter implements ReadGroupClassPort {
         } catch (EmptyResultDataAccessException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public Optional<ClassSessionSource> lockSessionByCode(String code) {
+        return jdbc.query(
+                sql.load(GroupClassSqlPaths.LOCK_SESSION_BY_CODE),
+                new MapSqlParameterSource("code", code),
+                GroupClassRowMappers.CLASS_SESSION
+        ).stream().findFirst();
+    }
+
+    @Override
+    public Optional<GroupClassIncidentRef> findIncidentByCode(String code) {
+        return incident(GroupClassSqlPaths.FIND_INCIDENT_BY_CODE, "code", code);
+    }
+
+    @Override
+    public Optional<GroupClassIncidentRef> findIncidentBySessionId(long sessionId) {
+        return incident(
+                GroupClassSqlPaths.FIND_INCIDENT_BY_SESSION,
+                "sessionId",
+                sessionId
+        );
+    }
+
+    @Override
+    public List<GroupClassIncidentRef> findIncidentsByCodes(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(GroupClassSqlPaths.FIND_INCIDENTS_BY_CODES),
+                new MapSqlParameterSource("codes", codes),
+                GroupClassReadAdapter::incidentRef
+        );
     }
 
     @Override
@@ -204,6 +240,34 @@ class GroupClassReadAdapter implements ReadGroupClassPort {
                 Boolean.class
         );
         return Boolean.TRUE.equals(exists);
+    }
+
+    private Optional<GroupClassIncidentRef> incident(
+            String path,
+            String parameter,
+            Object value
+    ) {
+        return jdbc.query(
+                sql.load(path),
+                new MapSqlParameterSource(parameter, value),
+                GroupClassReadAdapter::incidentRef
+        ).stream().findFirst();
+    }
+
+    private static GroupClassIncidentRef incidentRef(
+            java.sql.ResultSet rs,
+            int rowNum
+    ) throws java.sql.SQLException {
+        return new GroupClassIncidentRef(
+                Rows.longValue(rs, "id"),
+                Rows.string(rs, "incident_code"),
+                Rows.longValue(rs, "class_session_id"),
+                Rows.string(rs, "session_code"),
+                Rows.longValue(rs, "branch_id"),
+                Rows.string(rs, "reason"),
+                Rows.longValue(rs, "created_by_staff_id"),
+                Rows.dateTime(rs, "occurred_at")
+        );
     }
 
     private record TypeSearchRow(ClassTypeSource source, long total) {

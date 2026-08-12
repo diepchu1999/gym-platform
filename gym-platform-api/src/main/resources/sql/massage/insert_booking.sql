@@ -6,6 +6,9 @@ INSERT INTO massage.massage_booking (
     free_quota_used,
     paid_amount,
     weekly_usage_id,
+    recovery_credit_id,
+    source_vip_membership_id,
+    source_vip_valid_to,
     currency
 )
 VALUES (
@@ -16,6 +19,9 @@ VALUES (
     :freeQuotaUsed,
     :paidAmount,
     :weeklyUsageId,
+    :recoveryCreditId,
+    :sourceVipMembershipId,
+    :sourceVipValidTo,
     :currency
 )
 RETURNING id

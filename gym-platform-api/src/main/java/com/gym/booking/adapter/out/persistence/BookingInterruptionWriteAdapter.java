@@ -7,6 +7,8 @@ import com.gym.shared.sql.SqlLoader;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.sql.Types;
 import java.time.OffsetDateTime;
@@ -17,10 +19,16 @@ import java.util.Optional;
 class BookingInterruptionWriteAdapter implements WriteBookingInterruptionPort {
     private final NamedParameterJdbcTemplate jdbc;
     private final SqlLoader sql;
+    private final ObjectMapper objectMapper;
 
-    BookingInterruptionWriteAdapter(NamedParameterJdbcTemplate jdbc, SqlLoader sql) {
+    BookingInterruptionWriteAdapter(
+            NamedParameterJdbcTemplate jdbc,
+            SqlLoader sql,
+            ObjectMapper objectMapper
+    ) {
         this.jdbc = jdbc;
         this.sql = sql;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -114,8 +122,49 @@ class BookingInterruptionWriteAdapter implements WriteBookingInterruptionPort {
                                 Types.BIGINT
                         )
                         .addValue("createdByStaffId", interruption.createdByStaffId(), Types.BIGINT)
-                        .addValue("occurredAt", interruption.occurredAt(), Types.TIMESTAMP_WITH_TIMEZONE),
+                        .addValue("occurredAt", interruption.occurredAt(), Types.TIMESTAMP_WITH_TIMEZONE)
+                        .addValue(
+                                "sourceGroupIncidentCode",
+                                interruption.sourceGroupIncidentCode(),
+                                Types.VARCHAR
+                        ),
                 (rs, rowNum) -> new InsertedInterruption(
+                        rs.getString("interruption_code"),
+                        rs.getObject("created_at", OffsetDateTime.class)
+                )
+        );
+    }
+
+    @Override
+    public List<GroupInterruptedBooking> abortGroup(
+            List<NewGroupInterruption> interruptions,
+            String sourceGroupIncidentCode,
+            long createdByStaffId,
+            OffsetDateTime occurredAt
+    ) {
+        String input;
+        try {
+            input = objectMapper.writeValueAsString(interruptions.stream()
+                    .map(GroupInterruptionJson::from)
+                    .toList());
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Could not serialize group interruption input", exception);
+        }
+        return jdbc.query(
+                sql.load(BookingSqlPaths.ABORT_GROUP),
+                new MapSqlParameterSource()
+                        .addValue("input", input, Types.VARCHAR)
+                        .addValue(
+                                "sourceGroupIncidentCode",
+                                sourceGroupIncidentCode,
+                                Types.VARCHAR
+                        )
+                        .addValue("createdByStaffId", createdByStaffId, Types.BIGINT)
+                        .addValue("occurredAt", occurredAt, Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new GroupInterruptedBooking(
+                        rs.getLong("booking_id"),
+                        rs.getString("booking_code"),
+                        BookingStatus.valueOf(rs.getString("status")),
                         rs.getString("interruption_code"),
                         rs.getObject("created_at", OffsetDateTime.class)
                 )
@@ -162,5 +211,31 @@ class BookingInterruptionWriteAdapter implements WriteBookingInterruptionPort {
                 )
         );
         return rows.stream().findFirst();
+    }
+
+    private record GroupInterruptionJson(
+            long bookingId,
+            String bookingCode,
+            String expectedStatus,
+            String reason,
+            String resolution,
+            String approvalStatus,
+            boolean restorationEligible,
+            boolean refundEligible,
+            boolean quotaRestorationEligible
+    ) {
+        private static GroupInterruptionJson from(NewGroupInterruption interruption) {
+            return new GroupInterruptionJson(
+                    interruption.bookingId(),
+                    interruption.bookingCode(),
+                    interruption.expectedStatus().name(),
+                    interruption.reason().name(),
+                    interruption.decision().resolution().name(),
+                    interruption.decision().approvalStatus().name(),
+                    interruption.decision().restoration().restorationEligible(),
+                    interruption.decision().restoration().refundEligible(),
+                    interruption.decision().restoration().quotaRestorationEligible()
+            );
+        }
     }
 }

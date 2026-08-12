@@ -92,6 +92,13 @@ BR-026: Member needs active class pass or trial class benefit to book group clas
 
 BR-027: Group class has schedule, instructor, room, and capacity.
 
+BR-068: When a BR-058 incident interrupts a group-class session that has already
+started, staff records the incident once at class-session level. The system
+creates a separate recovery or refund request for every checked-in member and
+groups those requests for manager review. Members who have not checked in are
+outside this flow and follow the applicable no-show or gym-cancellation rules.
+Approving or rejecting the group must apply atomically to every request in it.
+
 BR-028: Do not allow booking when class is full.
 
 BR-029: Do not allow instructor or room schedule conflict.
@@ -133,6 +140,14 @@ BR-040: Massage duration follows operational process and can be configured inter
 BR-041: Massage booking must avoid staff and room schedule conflicts.
 
 BR-063: A non-VIP member may book a massage service by paying the full service price; no free massage entitlement is allocated or consumed. The weekly free-massage entitlement in BR-039 applies only to VIP members and does not restrict non-VIP members from accessing paid massage services.
+
+BR-069: When a massage booking that used a weekly free session is interrupted
+under BR-058 and its recovery request is approved, the system grants one
+single-use recovery credit instead of returning the session to a past week. The
+credit is consumed before weekly quota on the member's next massage booking, is
+valid for at most 30 days after approval, and cannot outlive the VIP membership
+that produced the original free session. Each interruption may grant at most one
+recovery credit.
 
 ## Contract & Payment
 

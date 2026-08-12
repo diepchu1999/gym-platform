@@ -84,6 +84,28 @@ class GroupClassWriteAdapter implements WriteGroupClassPort {
     }
 
     @Override
+    public Optional<InsertedClassIncident> insertIncident(NewClassIncident incident) {
+        return jdbc.query(
+                sql.load(GroupClassSqlPaths.INSERT_INCIDENT),
+                new MapSqlParameterSource()
+                        .addValue("sessionId", incident.classSessionId(), Types.BIGINT)
+                        .addValue("branchId", incident.branchId(), Types.BIGINT)
+                        .addValue("reason", incident.reason(), Types.VARCHAR)
+                        .addValue("staffId", incident.createdByStaffId(), Types.BIGINT)
+                        .addValue("occurredAt", incident.occurredAt(), Types.TIMESTAMP_WITH_TIMEZONE),
+                (rs, rowNum) -> new InsertedClassIncident(
+                        Rows.longValue(rs, "id"),
+                        Rows.string(rs, "incident_code")
+                )
+        ).stream().findFirst();
+    }
+
+    @Override
+    public int abortSession(String sessionCode) {
+        return updateByCode(GroupClassSqlPaths.ABORT_SESSION, sessionCode);
+    }
+
+    @Override
     public void lockTrialEntitlement(long memberId) {
         Long lockedMemberId = jdbc.queryForObject(
                 sql.load(GroupClassSqlPaths.LOCK_TRIAL_ENTITLEMENT),

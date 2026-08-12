@@ -184,6 +184,32 @@ class MassageReadAdapter implements ReadMassagePort {
     }
 
     @Override
+    public Optional<RecoveryCreditSource> findRecoveryCreditBySourceBooking(
+            long bookingId
+    ) {
+        return jdbc.query(
+                sql.load(MassageSqlPaths.FIND_RECOVERY_CREDIT_BY_SOURCE),
+                new MapSqlParameterSource("bookingId", bookingId),
+                MassageReadAdapter::recoveryCredit
+        ).stream().findFirst();
+    }
+
+    @Override
+    public boolean existsAvailableRecoveryCredit(
+            long memberId,
+            java.time.OffsetDateTime at
+    ) {
+        Boolean exists = jdbc.queryForObject(
+                sql.load(MassageSqlPaths.EXISTS_AVAILABLE_RECOVERY_CREDIT),
+                new MapSqlParameterSource()
+                        .addValue("memberId", memberId, Types.BIGINT)
+                        .addValue("at", at, Types.TIMESTAMP_WITH_TIMEZONE),
+                Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
+    }
+
+    @Override
     public List<MassageBookingEnrichmentRef> findBookingRefsByBookingIds(
             Collection<Long> bookingIds
     ) {
@@ -209,5 +235,24 @@ class MassageReadAdapter implements ReadMassagePort {
     }
 
     private record RoomSearchRow(MassageRoomSource source, long total) {
+    }
+
+    private static RecoveryCreditSource recoveryCredit(
+            java.sql.ResultSet rs,
+            int rowNum
+    ) throws java.sql.SQLException {
+        return new RecoveryCreditSource(
+                Rows.longValue(rs, "id"),
+                Rows.string(rs, "credit_code"),
+                Rows.longValue(rs, "member_id"),
+                Rows.longValue(rs, "source_booking_id"),
+                Rows.string(rs, "source_interruption_code"),
+                Rows.longValue(rs, "source_vip_membership_id"),
+                Rows.dateTime(rs, "source_vip_valid_to"),
+                Rows.dateTime(rs, "granted_at"),
+                Rows.dateTime(rs, "expires_at"),
+                Rows.longOrNull(rs, "consumed_by_booking_id"),
+                Rows.dateTime(rs, "consumed_at")
+        );
     }
 }

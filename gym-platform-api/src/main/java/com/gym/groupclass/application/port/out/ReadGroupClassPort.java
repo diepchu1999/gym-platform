@@ -4,6 +4,7 @@ import com.gym.groupclass.domain.ClassSessionStatus;
 import com.gym.groupclass.domain.ClassPass;
 import com.gym.groupclass.api.GroupClassBookingEnrichmentRef;
 import com.gym.groupclass.api.MemberClassPassEntitlementRef;
+import com.gym.groupclass.api.GroupClassIncidentRef;
 import com.gym.shared.api.PageResponse;
 
 import java.time.OffsetDateTime;
@@ -17,6 +18,14 @@ public interface ReadGroupClassPort {
     PageResponse<ClassTypeSource> searchTypes(TypeSearchCriteria criteria);
 
     Optional<ClassSessionSource> findSessionByCode(String code);
+
+    Optional<ClassSessionSource> lockSessionByCode(String code);
+
+    Optional<GroupClassIncidentRef> findIncidentByCode(String code);
+
+    Optional<GroupClassIncidentRef> findIncidentBySessionId(long sessionId);
+
+    List<GroupClassIncidentRef> findIncidentsByCodes(Collection<String> codes);
 
     PageResponse<ClassSessionSource> searchSessions(SessionSearchCriteria criteria);
 

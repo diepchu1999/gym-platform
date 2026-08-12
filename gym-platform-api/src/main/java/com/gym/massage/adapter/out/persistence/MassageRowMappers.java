@@ -62,6 +62,9 @@ final class MassageRowMappers {
                     Rows.longOrNull(rs, "weekly_usage_id"),
                     Rows.dateTime(rs, "free_quota_restored_at"),
                     Rows.longOrNull(rs, "payment_order_id"),
+                    Rows.longOrNull(rs, "recovery_credit_id"),
+                    Rows.longOrNull(rs, "source_vip_membership_id"),
+                    Rows.dateTime(rs, "source_vip_valid_to"),
                     Rows.string(rs, "currency"),
                     Rows.dateTime(rs, "created_at")
             );

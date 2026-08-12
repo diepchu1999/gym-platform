@@ -248,7 +248,8 @@ class BookingCommandServiceTests {
         );
 
         assertEquals(
-                "PRIVATE_ROOM booking actions must use the private-room endpoints",
+                "PRIVATE_ROOM booking actions must use the "
+                        + "/api/v1/admin/private-rooms/bookings endpoints",
                 exception.getMessage()
         );
         verify(branchDirectory, never()).findRefByCode(any());

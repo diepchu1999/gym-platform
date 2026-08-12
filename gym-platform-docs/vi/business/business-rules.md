@@ -93,6 +93,13 @@ BR-026: Thành viên cần class pass đang hiệu lực hoặc quyền lợi tr
 
 BR-027: Group class có lịch, huấn luyện viên, phòng và sức chứa.
 
+BR-068: Khi một sự cố thuộc BR-058 làm gián đoạn buổi group class đã bắt đầu,
+nhân viên ghi nhận sự cố một lần ở cấp buổi học. Hệ thống tạo đề nghị khôi phục
+hoặc hoàn tiền riêng cho từng khách đã check-in và đưa các đề nghị vào cùng một
+nhóm để quản lý duyệt. Khách chưa check-in không thuộc luồng này và được xử lý
+theo quy tắc no-show hoặc gym-cancel tương ứng. Việc duyệt hoặc từ chối nhóm phải
+áp dụng nguyên tử cho toàn bộ đề nghị trong nhóm.
+
 BR-028: Không cho đặt khi lớp đã đầy.
 
 BR-029: Không cho trùng lịch huấn luyện viên hoặc phòng.
@@ -134,6 +141,13 @@ BR-040: Thời lượng massage theo quy trình vận hành và có thể cấu 
 BR-041: Booking massage phải tránh trùng lịch nhân viên và phòng.
 
 BR-063: Thành viên không phải VIP được đặt dịch vụ massage bằng cách thanh toán toàn bộ giá dịch vụ; không được cấp và không tiêu thụ lượt massage miễn phí. Quyền lợi massage miễn phí hằng tuần tại BR-039 chỉ áp dụng cho thành viên VIP và không giới hạn quyền tiếp cận dịch vụ massage của thành viên thường.
+
+BR-069: Khi một buổi massage đã dùng lượt miễn phí hằng tuần bị gián đoạn theo
+BR-058 và đề nghị khôi phục được duyệt, hệ thống cấp một lượt bù dùng một lần
+thay vì trả lượt về tuần cũ. Lượt bù được dùng trước quota tuần ở lần đặt massage
+tiếp theo, có hiệu lực tối đa 30 ngày kể từ lúc duyệt và không được sống lâu hơn
+membership VIP đã sinh ra lượt miễn phí ban đầu. Mỗi interruption chỉ được cấp
+tối đa một lượt bù.
 
 ## Hợp đồng & Thanh toán
 
