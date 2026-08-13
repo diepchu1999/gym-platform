@@ -79,6 +79,12 @@ class BranchQueryService implements SearchBranchesUseCase, GetBranchUseCase, Lis
 
     @Override
     @Transactional(readOnly = true)
+    public List<BranchRef> listActiveRefs() {
+        return readBranchPort.listActiveRefs();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<BranchRoomRef> findRefByBranchAndCode(
             String branchCode,
             String roomCode

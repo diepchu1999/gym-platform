@@ -281,6 +281,11 @@ Important:
 
 ### Verifying SMTP for member accounts
 
+Realm-level `verifyEmail=false` does not disable an explicit per-user
+`VERIFY_EMAIL` required action. Keep `resetPasswordAllowed=false` until SMTP tests
+pass; build the forgot/reset-password theme pages first, then enable the flag as an
+operational configuration change.
+
 Member onboarding is **not complete** until Keycloak can send the setup email,
 even though the account may already exist and be linked in the database:
 

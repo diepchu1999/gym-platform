@@ -1,0 +1,114 @@
+:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: #17212b;
+  background: #101c24;
+}
+
+body.kcBodyClass,
+body {
+  min-height: 100vh;
+  margin: 0;
+  background:
+    linear-gradient(90deg, rgba(10, 22, 27, 0.9) 0%, rgba(10, 22, 27, 0.65) 38%, rgba(10, 22, 27, 0.12) 72%),
+    url("/admin-login-gym.png") center / cover fixed no-repeat;
+}
+
+#kc-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  padding: 32px 40px;
+}
+
+#kc-header-wrapper {
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+#kc-header-wrapper::after {
+  content: "  ·  STAFF ACCESS";
+  color: #73d2b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.login-pf-page,
+.pf-v5-c-login,
+.pf-c-login {
+  min-height: 100vh;
+  background: transparent !important;
+}
+
+.card-pf,
+.pf-v5-c-login__main,
+.pf-c-login__main {
+  width: min(430px, calc(100vw - 32px));
+  margin: 14vh auto 40px max(40px, calc((100vw - 1320px) / 2));
+  padding: 34px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.97) !important;
+  box-shadow: 0 24px 70px rgba(5, 14, 18, 0.3) !important;
+}
+
+#kc-page-title {
+  margin: 0 0 8px;
+  color: #17212b;
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: 0;
+}
+
+label {
+  color: #34424d;
+  font-weight: 650;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"] {
+  min-height: 46px;
+  border: 1px solid #bcc7ce !important;
+  border-radius: 4px !important;
+  background: #ffffff !important;
+  color: #17212b !important;
+}
+
+input:focus {
+  border-color: #176b5b !important;
+  box-shadow: 0 0 0 3px rgba(23, 107, 91, 0.14) !important;
+}
+
+input[type="submit"],
+button[type="submit"],
+#kc-login {
+  min-height: 46px;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: #176b5b !important;
+  color: #ffffff !important;
+  font-weight: 750 !important;
+  letter-spacing: 0 !important;
+}
+
+input[type="submit"]:hover,
+button[type="submit"]:hover,
+#kc-login:hover {
+  background: #0e4a3f !important;
+}
+
+a { color: #176b5b !important; font-weight: 650; }
+.alert { border-radius: 4px !important; }
+#kc-info-wrapper { background: #eef4f3 !important; color: #34424d; }
+
+@media (max-width: 720px) {
+  body.kcBodyClass,
+  body { background-position: 62% center; }
+  #kc-header { position: static; padding: 24px 20px 0; }
+  .card-pf,
+  .pf-v5-c-login__main,
+  .pf-c-login__main { margin: 48px auto 24px; padding: 26px !important; }
+}

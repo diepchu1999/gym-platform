@@ -7,6 +7,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +41,19 @@ class KeycloakMemberRealmContractTests {
     }
 
     @Test
+    void adminWebUsesAuthorizationCodeWithPkceAndNoPasswordGrant() {
+        JsonNode adminClient = client("gym-admin-web");
+
+        assertTrue(adminClient.get("publicClient").asBoolean());
+        assertTrue(adminClient.get("standardFlowEnabled").asBoolean());
+        assertFalse(adminClient.get("directAccessGrantsEnabled").asBoolean());
+        assertEquals(
+                "S256",
+                adminClient.get("attributes").get("pkce.code.challenge.method").asText()
+        );
+    }
+
+    @Test
     void provisioningClientUsesInjectedSecretAndOnlyUserManagementRole() {
         JsonNode provisioningClient = client("gym-api-provisioning");
         JsonNode serviceAccount = StreamSupport.stream(realm.get("users").spliterator(), false)
@@ -68,6 +82,12 @@ class KeycloakMemberRealmContractTests {
 
         assertTrue(memberRoleExists);
         assertTrue(realm.get("loginWithEmailAllowed").asBoolean());
+        assertTrue(realm.get("internationalizationEnabled").asBoolean());
+        assertEquals(List.of("vi"), new ObjectMapper().convertValue(
+                realm.get("supportedLocales"),
+                new tools.jackson.core.type.TypeReference<List<String>>() { }
+        ));
+        assertEquals("vi", realm.get("defaultLocale").asText());
         assertTrue(realm.get("eventsEnabled").asBoolean());
         assertEquals(2_592_000L, realm.get("eventsExpiration").asLong());
     }

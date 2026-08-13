@@ -3,6 +3,12 @@
 ## Technical Baseline
 - React.
 - TypeScript.
+- Vite for build and local development.
+- React Router for routing.
+- TanStack Query for server state and caching.
+- React Hook Form + Zod (`z.infer`) for forms and runtime contracts.
+- Material UI + MUI X Data Grid Community for admin UI and data tables.
+- `oidc-client-ts` + `react-oidc-context` for Authorization Code + PKCE S256.
 - Web application first.
 - No mobile app in initial phase.
 - Use modern React patterns with functional components and hooks.
@@ -13,9 +19,9 @@ Initial web targets:
 - Staff/branch operation screens.
 - Member-facing web can be added after core admin flows.
 
-Admin and member web may be:
-- One React app with role-based route groups in early phase.
-- Separate apps later if product scale requires it.
+Admin and member web are **separate SPAs**. P10 separates Keycloak clients, realm
+roles and API namespaces; a token carrying both `STAFF` and `MEMBER` is denied on
+both sides. Do not import admin API clients into member web or vice versa. See ADR-0013.
 
 ## Recommended Structure
 
@@ -51,6 +57,32 @@ src/
 - UI components should not construct raw URLs everywhere.
 - Centralize auth token handling.
 - Centralize error handling for business errors.
+- Parse the envelope and `data` with Zod in API modules. Infer types with
+  `z.infer` instead of declaring the same contract twice.
+- Preserve backend `code` and `message` for `409` and show them near the failed action.
+- On `401`, silently renew and retry exactly once. Never retry `403`, `409`, or mutations.
+
+## Authentication And Branch Context
+
+- OIDC state/tokens use `sessionStorage`: this limits persistence compared with
+  `localStorage`, but does not remove XSS risk; CSP and avoiding untrusted HTML
+  remain mandatory. The SPA never receives passwords.
+- Logout invokes OIDC end-session and clears query cache/session state.
+- The selected branch lives in the query string. Context reflects the URL rather
+  than becoming another source of truth; `localStorage` is only a next-open fallback.
+- `/api/v1/admin/me` supports UI rendering of profile, assignments and permissions.
+  It is not a security boundary; every backend endpoint still authorizes requests.
+
+## First Admin Slice
+
+`frontend-admin/` implements the front-desk loop: sign in -> find/create member ->
+KYC -> package sale -> contract sign -> counter payment -> QR check-in. Resource
+URLs use business codes, never database primary keys.
+
+Scan results contain only `memberCode`, `fullName` and check-in type when the
+backend resolves the token. Expired/used QR tokens may still identify the member
+when the nonce can be resolved; unknown nonces return `null` identity. CCCD images
+and KYC object keys are never returned.
 
 ## UI/UX Baseline
 Admin screens should prioritize operational speed:

@@ -9,6 +9,7 @@ import com.gym.checkin.application.port.out.ReadCheckinTokenPort;
 import com.gym.checkin.application.port.out.WriteCheckinLogPort;
 import com.gym.checkin.application.port.out.WriteCheckinTokenPort;
 import com.gym.checkin.application.view.CheckinScanView;
+import com.gym.checkin.application.view.CheckinMemberView;
 import com.gym.checkin.domain.CheckinAccessPolicy;
 import com.gym.checkin.domain.CheckinDecision;
 import com.gym.checkin.domain.CheckinDeniedReason;
@@ -92,10 +93,12 @@ class ScanCheckinService implements ScanCheckinUseCase {
                     command.branchCode(),
                     command.deviceId()
             );
-            return denied(CheckinDeniedReason.QR_EXPIRED);
+            return denied(CheckinDeniedReason.QR_EXPIRED, null, null);
         }
 
         CheckinToken token = maybeToken.get();
+        MemberRef member = memberDirectory.findRefById(token.memberId()).orElse(null);
+        CheckinMemberView memberView = toMemberView(member);
         Optional<MembershipRef> maybeMembership = membershipDirectory.findActiveByMember(token.memberId());
         CheckinMembershipAccess membershipAccess = maybeMembership.map(ScanCheckinService::toAccess).orElse(null);
         CheckinType logType = defaultType(membershipAccess);
@@ -113,10 +116,9 @@ class ScanCheckinService implements ScanCheckinUseCase {
                     invalidTokenReason,
                     command.deviceId()
             );
-            return denied(invalidTokenReason);
+            return denied(invalidTokenReason, logType, memberView);
         }
 
-        MemberRef member = memberDirectory.findRefById(token.memberId()).orElse(null);
         boolean kycApproved = membershipAccess == null
                 || !membershipAccess.isTrial()
                 || kycDirectory.isKycApproved(token.memberId());
@@ -138,7 +140,7 @@ class ScanCheckinService implements ScanCheckinUseCase {
                     decision.deniedReason(),
                     command.deviceId()
             );
-            return denied(decision.deniedReason());
+            return denied(decision.deniedReason(), decision.type(), memberView);
         }
 
         String lockOwner = UUID.randomUUID().toString();
@@ -157,7 +159,7 @@ class ScanCheckinService implements ScanCheckinUseCase {
                     CheckinDeniedReason.DUPLICATE_SCAN,
                     command.deviceId()
             );
-            return denied(CheckinDeniedReason.DUPLICATE_SCAN);
+            return denied(CheckinDeniedReason.DUPLICATE_SCAN, decision.type(), memberView);
         }
 
         boolean retainLock = false;
@@ -175,7 +177,7 @@ class ScanCheckinService implements ScanCheckinUseCase {
                         reason,
                         command.deviceId()
                 );
-                return denied(reason);
+                return denied(reason, decision.type(), memberView);
             }
 
             Optional<Long> logId = writeCheckinLogPort.insertAllowed(newLog(
@@ -200,12 +202,21 @@ class ScanCheckinService implements ScanCheckinUseCase {
                         CheckinDeniedReason.TRIAL_DAILY_LIMIT_REACHED,
                         command.deviceId()
                 );
-                return denied(CheckinDeniedReason.TRIAL_DAILY_LIMIT_REACHED);
+                return denied(
+                        CheckinDeniedReason.TRIAL_DAILY_LIMIT_REACHED,
+                        decision.type(),
+                        memberView
+                );
             }
 
             releaseLockOnTransactionRollback(token.memberId(), lockOwner);
             retainLock = true;
-            return new CheckinScanView(CheckinResult.ALLOWED, null);
+            return new CheckinScanView(
+                    CheckinResult.ALLOWED,
+                    null,
+                    decision.type(),
+                    memberView
+            );
         } finally {
             if (!retainLock) {
                 duplicateScanLockPort.releaseDuplicateScanLock(token.memberId(), lockOwner);
@@ -260,8 +271,16 @@ class ScanCheckinService implements ScanCheckinUseCase {
         );
     }
 
-    private static CheckinScanView denied(CheckinDeniedReason reason) {
-        return new CheckinScanView(CheckinResult.DENIED, reason);
+    private static CheckinScanView denied(
+            CheckinDeniedReason reason,
+            CheckinType type,
+            CheckinMemberView member
+    ) {
+        return new CheckinScanView(CheckinResult.DENIED, reason, type, member);
+    }
+
+    private static CheckinMemberView toMemberView(MemberRef member) {
+        return member == null ? null : new CheckinMemberView(member.code(), member.fullName());
     }
 
     private static CheckinDeniedReason tokenRejectedReason(CheckinToken token, OffsetDateTime now) {

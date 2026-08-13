@@ -291,6 +291,11 @@ Giải thích quan trọng:
 
 ### Kiểm tra SMTP cho account member
 
+`verifyEmail=false` ở realm không vô hiệu required action `VERIFY_EMAIL` được gửi
+tường minh cho từng user. Giữ `resetPasswordAllowed=false` cho tới khi SMTP test
+thành công; theme quên/đặt lại mật khẩu được build trước, cờ được bật sau bằng cấu
+hình vận hành.
+
 Luồng cấp account **chưa hoàn tất onboarding** nếu Keycloak chưa gửi được email
 thiết lập, dù account có thể đã được tạo và link trong DB:
 

@@ -126,6 +126,15 @@ class BranchReadAdapter implements ReadBranchPort {
     }
 
     @Override
+    public List<BranchRef> listActiveRefs() {
+        return jdbc.query(
+                sql.load(BranchSqlPaths.LIST_ACTIVE_BRANCH_REFS),
+                new MapSqlParameterSource(),
+                BranchRowMappers.BRANCH_REF
+        );
+    }
+
+    @Override
     public Optional<BranchRoomRef> findRoomRefByBranchAndCode(
             String branchCode,
             String roomCode

@@ -2,6 +2,7 @@ package com.gym.identity.adapter.out.persistence;
 
 import com.gym.identity.api.RoleDirectory;
 import com.gym.identity.api.RolePermissionDirectory;
+import com.gym.identity.api.RolePermissionRef;
 import com.gym.identity.api.RoleRef;
 import com.gym.shared.sql.SqlLoader;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -9,6 +10,8 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -59,5 +62,20 @@ class RoleReadAdapter implements RoleDirectory, RolePermissionDirectory {
                 Boolean.class
         );
         return Boolean.TRUE.equals(exists);
+    }
+
+    @Override
+    public List<RolePermissionRef> findPermissionRefsByRoleIds(Collection<Long> roleIds) {
+        if (roleIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(
+                sql.load(RoleSqlPaths.FIND_PERMISSION_REFS_BY_ROLE_IDS),
+                new MapSqlParameterSource("roleIds", roleIds),
+                (rs, rowNum) -> new RolePermissionRef(
+                        rs.getLong("role_id"),
+                        rs.getString("permission_code")
+                )
+        );
     }
 }

@@ -611,12 +611,13 @@
     "consentRequired" : false,
     "standardFlowEnabled" : true,
     "implicitFlowEnabled" : false,
-    "directAccessGrantsEnabled" : true,
+    "directAccessGrantsEnabled" : false,
     "serviceAccountsEnabled" : false,
     "publicClient" : true,
     "frontchannelLogout" : true,
     "protocol" : "openid-connect",
     "attributes" : {
+      "login_theme" : "gym-admin",
       "request.object.signature.alg" : "any",
       "request.object.encryption.alg" : "any",
       "client.introspection.response.allow.jwt.claim.enabled" : "false",
@@ -1609,8 +1610,9 @@
       }
     } ]
   },
-  "internationalizationEnabled" : false,
-  "supportedLocales" : [ ],
+  "internationalizationEnabled" : true,
+  "supportedLocales" : [ "vi" ],
+  "defaultLocale" : "vi",
   "authenticationFlows" : [ {
     "id" : "19ca0e77-150c-4b91-a519-47ab284d433c",
     "alias" : "Account verification options",

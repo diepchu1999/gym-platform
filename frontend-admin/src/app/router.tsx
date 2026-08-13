@@ -1,0 +1,29 @@
+import { lazy, Suspense } from "react";
+import type { ReactNode } from "react";
+import { createBrowserRouter, Navigate } from "react-router";
+import { AuthGate } from "../shared/auth/AuthGate";
+import { BranchProvider } from "../shared/branch/BranchProvider";
+import { AppShell } from "../shared/layout/AppShell";
+
+const MembersPage = lazy(() => import("../pages/MembersPage").then((module) => ({ default: module.MembersPage })));
+const MemberDetailPage = lazy(() => import("../pages/MemberDetailPage").then((module) => ({ default: module.MemberDetailPage })));
+const SalePage = lazy(() => import("../pages/SalePage").then((module) => ({ default: module.SalePage })));
+const CheckinPage = lazy(() => import("../pages/CheckinPage").then((module) => ({ default: module.CheckinPage })));
+
+const page = (content: ReactNode) => <Suspense fallback={null}>{content}</Suspense>;
+
+export const router = createBrowserRouter([
+  {
+    element: <AuthGate />,
+    children: [{
+      element: <BranchProvider><AppShell /></BranchProvider>,
+      children: [
+        { index: true, element: <Navigate to="/members" replace /> },
+        { path: "/members", element: page(<MembersPage />) },
+        { path: "/members/:code", element: page(<MemberDetailPage />) },
+        { path: "/members/:code/sale", element: page(<SalePage />) },
+        { path: "/checkin", element: page(<CheckinPage />) }
+      ]
+    }]
+  }
+]);
