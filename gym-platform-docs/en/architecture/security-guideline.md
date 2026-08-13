@@ -161,6 +161,12 @@ Two approved contract notes:
 
 ## QR Security
 
+- `/api/v1/admin/me` and frontend button/route states are advisory UX only; they
+  never replace backend permission and branch authorization.
+- Front-desk scan responses may add only `memberCode`, `fullName`, and `checkinType`.
+  Denied results may include identity after nonce/member resolution; unknown QR
+  tokens return null. CCCD images and all KYC object keys are forbidden.
+
 - QR token should expire within 30-60 seconds.
 - QR token should include nonce or one-time-use identifier.
 - Issuing a front-desk QR requires branch-scoped `CHECKIN_SUPPORT` for `branchCode`.

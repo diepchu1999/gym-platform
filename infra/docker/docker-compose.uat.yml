@@ -26,10 +26,13 @@ services:
       - gym-uat-net
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.1
+    build:
+      context: ../..
+      dockerfile: infra/docker/keycloak/Dockerfile
+    image: gym-platform-keycloak:26.1-admin-theme
     container_name: gym-uat-keycloak
     restart: unless-stopped
-    command: ["start", "--import-realm"]
+    command: ["start", "--optimized", "--import-realm"]
     env_file:
       - .env.uat
     environment:

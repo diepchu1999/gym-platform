@@ -158,6 +158,12 @@ Hai lưu ý contract đã được duyệt:
   BR-040 coi đây là cấu hình vận hành nội bộ, không phải dữ liệu mật.
 
 ## Bảo mật QR
+
+- `/api/v1/admin/me` và trạng thái nút/route ở frontend chỉ là dữ liệu hỗ trợ UX;
+  tuyệt đối không thay thế authorization backend theo permission + chi nhánh.
+- Response scan tại quầy chỉ được enrich `memberCode`, `fullName`, `checkinType`.
+  Có thể trả danh tính cho kết quả deny khi nonce đã resolve được member; QR không
+  tồn tại trả null. Cấm ảnh CCCD và mọi KYC object key.
 - QR token nên hết hạn trong 30–60 giây.
 - QR token nên gồm nonce hoặc định danh dùng-một-lần.
 - Phát QR tại quầy yêu cầu `CHECKIN_SUPPORT` theo `branchCode`.

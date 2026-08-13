@@ -64,6 +64,8 @@ services:
     volumes:
       - keycloak-data:/opt/keycloak/data
       - ./keycloak/import:/opt/keycloak/data/import:ro
+      # Chạy `npm run build-keycloak-theme` trong keycloak-theme-admin trước khi start.
+      - ../../keycloak-theme-admin/dist_keycloak/gym-admin-keycloak-theme.jar:/opt/keycloak/providers/gym-admin-keycloak-theme.jar:ro
     networks: [gym-platform-net]
 
   # ---------------- Redis: cache + short locks (QR TTL, nonce, dup-scan, rate limit) ----------------

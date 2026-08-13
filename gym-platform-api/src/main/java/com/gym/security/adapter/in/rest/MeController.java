@@ -1,6 +1,9 @@
 package com.gym.security.adapter.in.rest;
 
 import com.gym.shared.api.ApiResponse;
+import com.gym.security.application.port.in.GetCurrentStaffAccessUseCase;
+import com.gym.security.application.view.StaffAccessProfile;
+import com.gym.security.application.view.StaffBranchAccess;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,12 +17,19 @@ import java.util.Map;
 
 @RestController
 class MeController {
+    private final GetCurrentStaffAccessUseCase getCurrentStaffAccessUseCase;
+
+    MeController(GetCurrentStaffAccessUseCase getCurrentStaffAccessUseCase) {
+        this.getCurrentStaffAccessUseCase = getCurrentStaffAccessUseCase;
+    }
+
     @GetMapping("/api/v1/admin/me")
     ApiResponse<MeResponse> me(@AuthenticationPrincipal Jwt jwt, Authentication authentication) {
+        StaffAccessProfile accessProfile = getCurrentStaffAccessUseCase.handle(jwt.getSubject());
         return ApiResponse.success(
                 "CURRENT_USER_FETCHED",
                 "Current user fetched",
-                MeResponse.from(jwt, authentication)
+                MeResponse.from(jwt, authentication, accessProfile)
         );
     }
 
@@ -27,14 +37,26 @@ class MeController {
             String sub,
             String preferredUsername,
             List<String> realmRoles,
-            List<String> authorities
+            List<String> authorities,
+            StaffResponse staff,
+            String accessScope,
+            List<String> globalPermissions,
+            List<BranchAccessResponse> branches
     ) {
-        static MeResponse from(Jwt jwt, Authentication authentication) {
+        static MeResponse from(
+                Jwt jwt,
+                Authentication authentication,
+                StaffAccessProfile profile
+        ) {
             return new MeResponse(
                     jwt.getSubject(),
                     jwt.getClaimAsString("preferred_username"),
                     realmRoles(jwt),
-                    authorities(authentication)
+                    authorities(authentication),
+                    new StaffResponse(profile.employeeCode(), profile.fullName()),
+                    profile.accessScope().name(),
+                    profile.globalPermissions(),
+                    profile.branches().stream().map(BranchAccessResponse::from).toList()
             );
         }
 
@@ -61,6 +83,25 @@ class MeController {
                     .map(GrantedAuthority::getAuthority)
                     .sorted()
                     .toList();
+        }
+    }
+
+    private record StaffResponse(String employeeCode, String fullName) {
+    }
+
+    private record BranchAccessResponse(
+            String code,
+            String name,
+            boolean active,
+            List<String> effectivePermissions
+    ) {
+        static BranchAccessResponse from(StaffBranchAccess access) {
+            return new BranchAccessResponse(
+                    access.code(),
+                    access.name(),
+                    access.active(),
+                    access.effectivePermissions()
+            );
         }
     }
 }

@@ -27,6 +27,8 @@ public interface ReadBranchPort {
 
     List<BranchRef> findRefsByIds(Collection<Long> ids);
 
+    List<BranchRef> listActiveRefs();
+
     Optional<BranchRoomRef> findRoomRefByBranchAndCode(String branchCode, String roomCode);
 
     List<BranchRoomRef> findRoomRefsByIds(Collection<Long> ids);

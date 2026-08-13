@@ -12,4 +12,6 @@ public interface BranchDirectory {
     Optional<BranchRef> findRefByCode(String code);
 
     List<BranchRef> findRefsByIds(Collection<Long> ids);
+
+    List<BranchRef> listActiveRefs();
 }
