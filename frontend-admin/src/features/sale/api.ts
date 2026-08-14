@@ -85,11 +85,24 @@ export type PackagePlan = z.infer<typeof packagePlanSchema>;
 export type Order = z.infer<typeof orderSchema>;
 export type Contract = z.infer<typeof contractSchema>;
 
-export function listActivePackagePlans(keyword = "") {
+export function listActivePackagePlans(keyword = "", packageType?: string) {
   return apiRequest(
-    `/api/v1/admin/package-plans${queryString({ isActive: true, keyword, page: 1, size: 100 })}`,
+    `/api/v1/admin/package-plans${queryString({ packageType, isActive: true, keyword, page: 1, size: 100 })}`,
     pageSchema(packagePlanSchema)
   );
+}
+
+export function createClassPassOrder(input: {
+  memberCode: string;
+  branchCode: string;
+  packagePlanCode: string;
+  couponCode?: string;
+}) {
+  return apiRequest("/api/v1/admin/orders/class-pass-purchase", orderSchema, {
+    method: "POST",
+    headers: idempotencyHeaders("class-pass-order"),
+    body: { ...input, quantity: 1, couponCode: input.couponCode || null }
+  });
 }
 
 export function createPackageOrder(input: {

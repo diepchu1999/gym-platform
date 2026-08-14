@@ -4,6 +4,7 @@ import com.gym.audit.api.AuditRecord;
 import com.gym.audit.api.AuditRecorder;
 import com.gym.booking.api.BookingCancellationRef;
 import com.gym.booking.api.BookingOwnedActionRequest;
+import com.gym.booking.api.BookingOwnedBatchCompletionRequest;
 import com.gym.booking.api.BookingOwnedCancellationRequest;
 import com.gym.booking.api.BookingOwnedLifecycle;
 import com.gym.booking.api.BookingRef;
@@ -43,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -163,6 +165,28 @@ class BookingLifecycleCommandService implements ManageBookingLifecycleUseCase,
     public BookingRef complete(BookingOwnedActionRequest request) {
         Booking booking = requireOwnedBooking(request);
         return toRef(complete(booking, request.staffActorId()), booking.id());
+    }
+
+    @Override
+    @Transactional
+    public int completeCheckedInBatch(BookingOwnedBatchCompletionRequest request) {
+        BookingType bookingType = Enums.parseStrict(
+                BookingType.class,
+                "expectedBookingType",
+                request.expectedBookingType()
+        );
+        List<String> bookingCodes = request.bookingCodes().stream()
+                .map(code -> Validations.requireText(code, "bookingCode"))
+                .distinct()
+                .toList();
+        if (bookingCodes.size() != request.bookingCodes().size()) {
+            throw DomainException.validation("bookingCodes must not contain duplicates");
+        }
+        return lifecyclePort.completeCheckedInBatch(
+                bookingCodes,
+                bookingType,
+                request.staffActorId()
+        );
     }
 
     private BookingActionDetail complete(Booking booking, long staffActorId) {

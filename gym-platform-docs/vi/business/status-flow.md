@@ -125,6 +125,9 @@ Ghi chú:
 - Booking trả phí nên bắt đầu ở PENDING_PAYMENT và hết hạn nếu không thanh toán trong thời gian giữ chỗ.
 - `WAITING_CUSTOMER_CONFIRMATION` là tùy chọn; scheduler được phép chuyển
   `CONFIRMED` thẳng sang `NO_SHOW` tại `start_time + 30 phút`.
+- Riêng group class, action hoàn tất session chuyển theo batch booking
+  `CHECKED_IN -> COMPLETED` trong cùng transaction. Booking chưa check-in giữ
+  nguyên để scheduler no-show áp đúng mốc 30 phút của BR-021/022.
 - Không cho huỷ sau `CHECKED_IN`. `REFUNDED` được giữ cho projection trạng thái
   booking sau hoàn tiền về sau; P11 giữ booking sự cố ở `ABORTED` và theo dõi
   phục hồi qua approval status cùng refund riêng.

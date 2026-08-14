@@ -1,10 +1,15 @@
 package com.gym.groupclass.application.service;
 
+import com.gym.booking.api.BookingDirectory;
+import com.gym.booking.api.BookingOwnedBatchCompletionRequest;
+import com.gym.booking.api.BookingOwnedLifecycle;
+import com.gym.booking.api.BookingRef;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.branch.api.BranchRoomDirectory;
 import com.gym.branch.api.BranchRoomRef;
 import com.gym.groupclass.application.command.CreateClassSessionCommand;
+import com.gym.groupclass.application.command.ClassSessionActionCommand;
 import com.gym.groupclass.application.port.out.ReadGroupClassPort;
 import com.gym.groupclass.application.port.out.WriteGroupClassPort;
 import com.gym.groupclass.domain.ClassSessionStatus;
@@ -25,6 +30,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -36,6 +42,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.argThat;
 
 class ClassSessionCommandServiceTests {
     private static final BranchRef BRANCH = new BranchRef(
@@ -81,6 +88,8 @@ class ClassSessionCommandServiceTests {
     private BranchRoomDirectory roomDirectory;
     private StaffDirectory staffDirectory;
     private RoleDirectory roleDirectory;
+    private BookingDirectory bookingDirectory;
+    private BookingOwnedLifecycle bookingLifecycle;
     private ClassSessionCommandService service;
 
     @BeforeEach
@@ -91,6 +100,8 @@ class ClassSessionCommandServiceTests {
         roomDirectory = mock(BranchRoomDirectory.class);
         staffDirectory = mock(StaffDirectory.class);
         roleDirectory = mock(RoleDirectory.class);
+        bookingDirectory = mock(BookingDirectory.class);
+        bookingLifecycle = mock(BookingOwnedLifecycle.class);
         BranchAuthorizationService authorizationService =
                 mock(BranchAuthorizationService.class);
         ClassSessionDetailAssembler assembler = mock(ClassSessionDetailAssembler.class);
@@ -107,6 +118,8 @@ class ClassSessionCommandServiceTests {
                 authorizationService,
                 assembler,
                 bookingCancellationService,
+                bookingDirectory,
+                bookingLifecycle,
                 outboxRecorder,
                 Clock.fixed(Instant.parse("2026-08-06T03:00:00Z"), ZoneOffset.UTC)
         );
@@ -275,6 +288,52 @@ class ClassSessionCommandServiceTests {
         assertSame(violation, thrown);
     }
 
+    @Test
+    void completesOnlyCheckedInBookingsWithTheSession() {
+        ReadGroupClassPort.ClassSessionSource ongoing = session(ClassSessionStatus.ONGOING);
+        when(readPort.findSessionByCode(ongoing.code()))
+                .thenReturn(Optional.of(ongoing), Optional.of(session(ClassSessionStatus.COMPLETED)));
+        when(branchDirectory.findRefById(BRANCH.id())).thenReturn(Optional.of(BRANCH));
+        when(readPort.listClassBookingsBySessionId(ongoing.id())).thenReturn(List.of(
+                classBooking(20L),
+                classBooking(21L)
+        ));
+        when(bookingDirectory.findRefsByIds(any())).thenReturn(List.of(
+                new BookingRef(20L, "BKG-CHECKED-IN", "CHECKED_IN"),
+                new BookingRef(21L, "BKG-CONFIRMED", "CONFIRMED")
+        ));
+        when(bookingLifecycle.completeCheckedInBatch(any())).thenReturn(1);
+        when(writePort.completeSession(ongoing.code())).thenReturn(1);
+
+        service.complete(ClassSessionActionCommand.from(ongoing.code(), "subject"));
+
+        verify(bookingLifecycle).completeCheckedInBatch(argThat(request ->
+                request.bookingCodes().equals(List.of("BKG-CHECKED-IN"))
+                        && request.expectedBookingType().equals("GROUP_CLASS")
+                        && request.staffActorId() == 7L
+        ));
+        verify(writePort).completeSession(ongoing.code());
+    }
+
+    @Test
+    void replaysCompletionForHistoricalCheckedInBookings() {
+        ReadGroupClassPort.ClassSessionSource completed = session(ClassSessionStatus.COMPLETED);
+        when(readPort.findSessionByCode(completed.code())).thenReturn(Optional.of(completed));
+        when(branchDirectory.findRefById(BRANCH.id())).thenReturn(Optional.of(BRANCH));
+        when(readPort.listClassBookingsBySessionId(completed.id())).thenReturn(List.of(
+                classBooking(20L)
+        ));
+        when(bookingDirectory.findRefsByIds(any())).thenReturn(List.of(
+                new BookingRef(20L, "BKG-STALE", "CHECKED_IN")
+        ));
+        when(bookingLifecycle.completeCheckedInBatch(any())).thenReturn(1);
+
+        service.complete(ClassSessionActionCommand.from(completed.code(), "subject"));
+
+        verify(bookingLifecycle).completeCheckedInBatch(any(BookingOwnedBatchCompletionRequest.class));
+        verify(writePort, never()).completeSession(any());
+    }
+
     private static CreateClassSessionCommand command() {
         return command(20);
     }
@@ -302,6 +361,40 @@ class ClassSessionCommandServiceTests {
                 ROOM.roomType(),
                 ROOM.status(),
                 capacity
+        );
+    }
+
+    private static ReadGroupClassPort.ClassSessionSource session(ClassSessionStatus status) {
+        return new ReadGroupClassPort.ClassSessionSource(
+                9L,
+                "GCS-000001",
+                CLASS_TYPE.id(),
+                CLASS_TYPE.code(),
+                CLASS_TYPE.name(),
+                BRANCH.id(),
+                ROOM.id(),
+                INSTRUCTOR.id(),
+                java.time.OffsetDateTime.parse("2026-08-10T10:00:00+07:00"),
+                java.time.OffsetDateTime.parse("2026-08-10T11:00:00+07:00"),
+                20,
+                2,
+                status,
+                java.time.OffsetDateTime.parse("2026-08-01T10:00:00+07:00"),
+                java.time.OffsetDateTime.parse("2026-08-01T10:00:00+07:00")
+        );
+    }
+
+    private static ReadGroupClassPort.ClassBookingSource classBooking(long bookingId) {
+        return new ReadGroupClassPort.ClassBookingSource(
+                bookingId + 100,
+                bookingId,
+                9L,
+                "GCS-000001",
+                bookingId + 200,
+                30L,
+                "GCP-000001",
+                null,
+                java.time.OffsetDateTime.parse("2026-08-01T10:00:00+07:00")
         );
     }
 

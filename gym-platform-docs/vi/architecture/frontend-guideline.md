@@ -86,6 +86,12 @@ Màn hình scan chỉ hiển thị `memberCode`, `fullName` và loại check-in 
 đã resolve được token. QR hết hạn/đã dùng vẫn có thể có danh tính nếu nonce còn
 tra được; nonce không tồn tại trả danh tính `null`. Không trả ảnh CCCD/object key.
 
+Lát cắt group class bổ sung vòng lặp: bán class pass không hợp đồng -> xem lịch
+tuần -> đặt chỗ -> roster -> điểm danh -> huỷ/hoàn quyền lợi. Lịch desktop dùng 7
+cột; tablet dùng segmented control theo ngày nhưng dùng chung dữ liệu/component.
+Playwright cho PKCE, logout và smoke loop quầy vẫn là nợ kiểm thử đã ghi trong
+`admin-web-development.md`; P14 không âm thầm coi phần này là đã hoàn thành.
+
 ## Nền tảng UI/UX
 Màn hình admin ưu tiên tốc độ vận hành:
 - Tìm member theo phone/CCCD/member code.

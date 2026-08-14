@@ -19,6 +19,8 @@ final class BookingSqlPaths {
     static final String CONSUME_ACTIVE_HOLD = "sql/booking/consume_active_booking_hold.sql";
     static final String CONFIRM_AFTER_PAYMENT = "sql/booking/confirm_booking_after_payment.sql";
     static final String TRANSITION_STATUS = "sql/booking/transition_booking_status.sql";
+    static final String COMPLETE_CHECKED_IN_BATCH =
+            "sql/booking/complete_checked_in_booking_batch.sql";
     static final String MARK_WAITING = "sql/booking/mark_booking_waiting.sql";
     static final String MARK_NO_SHOW = "sql/booking/mark_booking_no_show.sql";
     static final String CANCEL = "sql/booking/cancel_booking.sql";

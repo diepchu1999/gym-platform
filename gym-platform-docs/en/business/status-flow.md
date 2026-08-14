@@ -121,6 +121,10 @@ Notes:
 - Paid bookings should start as PENDING_PAYMENT and expire if not paid within hold time.
 - `WAITING_CUSTOMER_CONFIRMATION` is optional; the scheduler may move
   `CONFIRMED` directly to `NO_SHOW` at `start_time + 30 minutes`.
+- For group classes, completing the session batch-transitions
+  `CHECKED_IN -> COMPLETED` bookings in the same transaction. Bookings that have
+  not checked in remain unchanged so the no-show scheduler preserves the
+  BR-021/022 30-minute deadline.
 - Cancellation is not allowed after `CHECKED_IN`. `REFUNDED` is reserved for a
   future post-refund booking-status projection; P11 keeps an interrupted booking
   in `ABORTED` and tracks recovery through approval status and a separate refund.

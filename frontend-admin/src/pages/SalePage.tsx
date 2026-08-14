@@ -21,6 +21,7 @@ import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
   createPackageOrder,
+  createClassPassOrder,
   getContract,
   getOrder,
   listActivePackagePlans,
@@ -34,7 +35,7 @@ import { useFeedback } from "../shared/feedback/FeedbackProvider";
 const money = (amount: number, currency: string) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
 
-export function SalePage() {
+export function SalePage({ saleType = "PACKAGE" }: { saleType?: "PACKAGE" | "CLASS_PASS" }) {
   const { code = "" } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -47,7 +48,10 @@ export function SalePage() {
   const orderCode = params.get("order") ?? "";
 
   const member = useQuery({ queryKey: ["member", code], queryFn: () => getMember(code), enabled: Boolean(code) });
-  const plans = useQuery({ queryKey: ["active-package-plans"], queryFn: () => listActivePackagePlans() });
+  const plans = useQuery({
+    queryKey: ["active-package-plans", saleType],
+    queryFn: () => listActivePackagePlans("", saleType === "CLASS_PASS" ? "CLASS_PASS" : undefined)
+  });
   const order = useQuery({ queryKey: ["order", orderCode], queryFn: () => getOrder(orderCode), enabled: Boolean(orderCode) });
   const contractCode = order.data?.contractCode ?? "";
   const contract = useQuery({ queryKey: ["contract", contractCode], queryFn: () => getContract(contractCode), enabled: Boolean(contractCode) });
@@ -58,7 +62,7 @@ export function SalePage() {
   );
 
   const createMutation = useMutation({
-    mutationFn: () => createPackageOrder({
+    mutationFn: () => (saleType === "CLASS_PASS" ? createClassPassOrder : createPackageOrder)({
       memberCode: code,
       branchCode: selectedBranch?.code ?? "",
       packagePlanCode: planCode,
@@ -102,7 +106,7 @@ export function SalePage() {
 
   const canSell = Boolean(selectedBranch && hasPermission("PACKAGE_SELL"));
   const canRecordPayment = hasPermission("PAYMENT_RECORD");
-  const signed = Boolean(contract.data?.signedAt);
+  const signed = saleType === "CLASS_PASS" || Boolean(contract.data?.signedAt);
   const paid = order.data?.status === "PAID";
 
   return (
@@ -110,7 +114,7 @@ export function SalePage() {
       <Stack direction="row" alignItems="center" gap={1.5} sx={{ mb: 2.5 }}>
         <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(`/members/${encodeURIComponent(code)}${selectedBranch ? `?branch=${selectedBranch.code}` : ""}`)}>Hồ sơ</Button>
         <Box sx={{ flex: 1 }}>
-          <Typography variant="h1">Bán gói tại quầy</Typography>
+          <Typography variant="h1">{saleType === "CLASS_PASS" ? "Bán lượt lớp nhóm" : "Bán gói tại quầy"}</Typography>
           <Typography color="text.secondary">{member.data.fullName} · {member.data.code}</Typography>
         </Box>
       </Stack>
@@ -120,8 +124,8 @@ export function SalePage() {
           <Typography variant="h2">1. Chọn gói</Typography>
           {!selectedBranch && <Alert severity="warning">Chọn chi nhánh làm việc trước khi tạo đơn.</Alert>}
           <FormControl fullWidth>
-            <InputLabel id="plan-label">Gói tập</InputLabel>
-            <Select labelId="plan-label" label="Gói tập" value={planCode} onChange={(event) => setPlanCode(event.target.value)}>
+            <InputLabel id="plan-label">{saleType === "CLASS_PASS" ? "Gói lượt lớp" : "Gói tập"}</InputLabel>
+            <Select labelId="plan-label" label={saleType === "CLASS_PASS" ? "Gói lượt lớp" : "Gói tập"} value={planCode} onChange={(event) => setPlanCode(event.target.value)}>
               {(plans.data?.items ?? []).map((plan) => (
                 <MenuItem key={plan.code} value={plan.code}>{plan.name} · {money(plan.price, plan.currency)}</MenuItem>
               ))}
@@ -136,7 +140,7 @@ export function SalePage() {
             </Box>
           )}
           <Button variant="contained" startIcon={<PaymentsOutlinedIcon />} disabled={!canSell || !planCode || createMutation.isPending} onClick={() => createMutation.mutate()}>
-            Tạo đơn và hợp đồng
+            {saleType === "CLASS_PASS" ? "Tạo đơn" : "Tạo đơn và hợp đồng"}
           </Button>
         </Stack>
       ) : order.isLoading ? <LinearProgress /> : order.data ? (
@@ -172,7 +176,7 @@ export function SalePage() {
           )}
 
           <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", p: 3 }}>
-            <Typography variant="h2">3. Thu tiền tại quầy</Typography>
+            <Typography variant="h2">{saleType === "CLASS_PASS" ? "2. Thu tiền tại quầy" : "3. Thu tiền tại quầy"}</Typography>
             <Typography color="text.secondary" sx={{ mb: 2 }}>Chỉ ghi nhận sau khi đã nhận đủ số tiền hiển thị.</Typography>
             {paid ? <Alert severity="success">Đơn đã thanh toán và quyền lợi đã được kích hoạt.</Alert> : (
               <Stack direction={{ xs: "column", sm: "row" }} gap={2}>

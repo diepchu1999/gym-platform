@@ -5,6 +5,7 @@ import com.gym.booking.domain.BookingCancellationOrigin;
 import com.gym.booking.domain.BookingPeriod;
 import com.gym.booking.domain.BookingResource;
 import com.gym.booking.domain.BookingStatus;
+import com.gym.booking.domain.BookingType;
 import com.gym.shared.sql.SqlLoader;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -42,6 +43,26 @@ class BookingLifecycleWriteAdapter implements WriteBookingLifecyclePort {
     @Override
     public Optional<TransitionedBooking> markCompleted(String code) {
         return transition(code, BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED);
+    }
+
+    @Override
+    public int completeCheckedInBatch(
+            List<String> bookingCodes,
+            BookingType bookingType,
+            long staffActorId
+    ) {
+        if (bookingCodes.isEmpty()) {
+            return 0;
+        }
+        Integer completed = jdbc.queryForObject(
+                sql.load(BookingSqlPaths.COMPLETE_CHECKED_IN_BATCH),
+                new MapSqlParameterSource()
+                        .addValue("bookingCodes", bookingCodes)
+                        .addValue("bookingType", bookingType.name(), Types.VARCHAR)
+                        .addValue("staffActorId", staffActorId, Types.BIGINT),
+                Integer.class
+        );
+        return completed == null ? 0 : completed;
     }
 
     @Override

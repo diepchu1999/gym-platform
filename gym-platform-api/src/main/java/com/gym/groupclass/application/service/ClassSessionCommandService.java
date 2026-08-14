@@ -1,5 +1,9 @@
 package com.gym.groupclass.application.service;
 
+import com.gym.booking.api.BookingDirectory;
+import com.gym.booking.api.BookingOwnedBatchCompletionRequest;
+import com.gym.booking.api.BookingOwnedLifecycle;
+import com.gym.booking.api.BookingRef;
 import com.gym.branch.api.BranchDirectory;
 import com.gym.branch.api.BranchRef;
 import com.gym.branch.api.BranchRoomDirectory;
@@ -12,6 +16,7 @@ import com.gym.groupclass.application.port.out.ReadGroupClassPort;
 import com.gym.groupclass.application.port.out.WriteGroupClassPort;
 import com.gym.groupclass.application.view.ClassSessionDetail;
 import com.gym.groupclass.domain.ClassSessionTransitionPolicy;
+import com.gym.groupclass.domain.ClassSessionStatus;
 import com.gym.identity.api.RoleDirectory;
 import com.gym.identity.api.RoleRef;
 import com.gym.messaging.api.OutboxRecorder;
@@ -28,7 +33,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 class ClassSessionCommandService implements CreateClassSessionUseCase,
@@ -36,6 +45,7 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
     private static final String CLASS_ROOM = "CLASS_ROOM";
     private static final String AVAILABLE = "AVAILABLE";
     private static final String CLASS_INSTRUCTOR = "CLASS_INSTRUCTOR";
+    private static final String BOOKING_TYPE = "GROUP_CLASS";
 
     private final ReadGroupClassPort readPort;
     private final WriteGroupClassPort writePort;
@@ -46,6 +56,8 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
     private final BranchAuthorizationService authorizationService;
     private final ClassSessionDetailAssembler assembler;
     private final ClassBookingCancellationService bookingCancellationService;
+    private final BookingDirectory bookingDirectory;
+    private final BookingOwnedLifecycle bookingLifecycle;
     private final OutboxRecorder outboxRecorder;
     private final Clock clock;
 
@@ -59,6 +71,8 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
             BranchAuthorizationService authorizationService,
             ClassSessionDetailAssembler assembler,
             ClassBookingCancellationService bookingCancellationService,
+            BookingDirectory bookingDirectory,
+            BookingOwnedLifecycle bookingLifecycle,
             OutboxRecorder outboxRecorder,
             Clock clock
     ) {
@@ -71,6 +85,8 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
         this.authorizationService = authorizationService;
         this.assembler = assembler;
         this.bookingCancellationService = bookingCancellationService;
+        this.bookingDirectory = bookingDirectory;
+        this.bookingLifecycle = bookingLifecycle;
         this.outboxRecorder = outboxRecorder;
         this.clock = clock;
     }
@@ -130,7 +146,22 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
     @Override
     @Transactional
     public ClassSessionDetail complete(ClassSessionActionCommand command) {
-        return transition(command, SessionAction.COMPLETE);
+        ReadGroupClassPort.ClassSessionSource session = requireSession(command.sessionCode());
+        StaffPrincipalRef actor = requireScheduleManager(session, command.keycloakUserId());
+        if (session.status() != ClassSessionStatus.COMPLETED) {
+            ClassSessionTransitionPolicy.requireCanComplete(session.status());
+        }
+        completeCheckedInBookings(session, actor);
+        if (session.status() == ClassSessionStatus.COMPLETED) {
+            return reload(session.code());
+        }
+        if (writePort.completeSession(session.code()) == 0) {
+            throw DomainException.conflict(
+                    "Class session was concurrently modified: " + session.code()
+            );
+        }
+        recordEvent(session.id(), session.code(), "ClassSessionCompleted", actor);
+        return reload(session.code());
     }
 
     @Override
@@ -144,15 +175,7 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
             SessionAction action
     ) {
         ReadGroupClassPort.ClassSessionSource session = requireSession(command.sessionCode());
-        BranchRef branch = branchDirectory.findRefById(session.branchId())
-                .orElseThrow(() -> DomainException.conflict(
-                        "Class session branch no longer exists: " + session.code()
-                ));
-        StaffPrincipalRef actor = authorizationService.requireBranchPermission(
-                command.keycloakUserId(),
-                branch.code(),
-                SecurityPermission.CLASS_SCHEDULE_MANAGE
-        );
+        StaffPrincipalRef actor = requireScheduleManager(session, command.keycloakUserId());
         int updated = switch (action) {
             case OPEN -> {
                 ClassSessionTransitionPolicy.requireCanOpen(session.status());
@@ -161,10 +184,6 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
             case START -> {
                 ClassSessionTransitionPolicy.requireCanStart(session.status());
                 yield writePort.startSession(session.code());
-            }
-            case COMPLETE -> {
-                ClassSessionTransitionPolicy.requireCanComplete(session.status());
-                yield writePort.completeSession(session.code());
             }
             case CANCEL -> {
                 ClassSessionTransitionPolicy.requireCanCancel(session.status());
@@ -179,6 +198,59 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
         }
         recordEvent(session.id(), session.code(), action.eventType, actor);
         return reload(session.code());
+    }
+
+    private StaffPrincipalRef requireScheduleManager(
+            ReadGroupClassPort.ClassSessionSource session,
+            String keycloakUserId
+    ) {
+        BranchRef branch = branchDirectory.findRefById(session.branchId())
+                .orElseThrow(() -> DomainException.conflict(
+                        "Class session branch no longer exists: " + session.code()
+                ));
+        return authorizationService.requireBranchPermission(
+                keycloakUserId,
+                branch.code(),
+                SecurityPermission.CLASS_SCHEDULE_MANAGE
+        );
+    }
+
+    private void completeCheckedInBookings(
+            ReadGroupClassPort.ClassSessionSource session,
+            StaffPrincipalRef actor
+    ) {
+        List<ReadGroupClassPort.ClassBookingSource> classBookings =
+                readPort.listClassBookingsBySessionId(session.id());
+        if (classBookings.isEmpty()) {
+            return;
+        }
+        Set<Long> bookingIds = classBookings.stream()
+                .map(ReadGroupClassPort.ClassBookingSource::bookingId)
+                .collect(Collectors.toSet());
+        Map<Long, BookingRef> bookingRefs = bookingDirectory.findRefsByIds(bookingIds)
+                .stream()
+                .collect(Collectors.toMap(BookingRef::id, Function.identity()));
+        if (bookingRefs.size() != bookingIds.size()) {
+            throw DomainException.conflict(
+                    "Class session references a missing booking: " + session.code()
+            );
+        }
+        List<String> checkedInCodes = bookingRefs.values().stream()
+                .filter(booking -> "CHECKED_IN".equals(booking.status()))
+                .map(BookingRef::code)
+                .toList();
+        int completed = bookingLifecycle.completeCheckedInBatch(
+                new BookingOwnedBatchCompletionRequest(
+                        checkedInCodes,
+                        BOOKING_TYPE,
+                        actor.id()
+                )
+        );
+        if (completed != checkedInCodes.size()) {
+            throw DomainException.conflict(
+                    "Class attendance was concurrently modified: " + session.code()
+            );
+        }
     }
 
     private BranchRef requireActiveBranch(String branchCode) {
@@ -290,7 +362,6 @@ class ClassSessionCommandService implements CreateClassSessionUseCase,
     private enum SessionAction {
         OPEN("ClassSessionOpened"),
         START("ClassSessionStarted"),
-        COMPLETE("ClassSessionCompleted"),
         CANCEL("ClassSessionCancelled");
 
         private final String eventType;

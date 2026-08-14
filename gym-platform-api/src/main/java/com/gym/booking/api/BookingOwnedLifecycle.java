@@ -13,5 +13,7 @@ public interface BookingOwnedLifecycle {
 
     BookingRef complete(BookingOwnedActionRequest request);
 
+    int completeCheckedInBatch(BookingOwnedBatchCompletionRequest request);
+
     BookingCancellationRef cancel(BookingOwnedCancellationRequest request);
 }

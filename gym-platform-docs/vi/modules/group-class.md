@@ -40,7 +40,10 @@ Quản lý gói group class bổ sung, buổi học, booking, điểm danh và s
    tăng `booked_count`, tạo booking `CONFIRMED` và ghi `class_booking`.
 6. Member đến và check-in.
 7. Instructor/receptionist xác nhận điểm danh.
-8. Booking hoàn thành.
+8. Khi session được hoàn tất, hệ thống chuyển theo batch các booking
+   `CHECKED_IN -> COMPLETED` và ghi `booking_event` trong cùng transaction. Booking
+   còn `CONFIRMED`/`WAITING_CUSTOMER_CONFIRMATION` giữ nguyên để scheduler áp
+   BR-021/022, không bị ép thành no-show sớm.
 
 ### Sự cố sau khi lớp đã bắt đầu
 
@@ -102,11 +105,36 @@ Class Booking Detail:
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-member-request`
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-by-gym`
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/attendance`
+- `GET /api/v1/admin/members/{memberCode}/entitlements/group-class?branchCode=...`
 
 Các action ghi generic của booking từ chối `GROUP_CLASS`; module group class gọi
 cổng hẹp `booking.api` để giữ booking và sổ entitlement trong cùng transaction.
 Hàng chờ duyệt nhóm dùng `/api/v1/admin/class-session-interruptions` và action
 `/{incidentCode}/approve|reject`.
+
+Endpoint entitlement dành cho nhân viên dùng `BOOKING_MANAGE` tại `branchCode`
+đang thao tác. Chi nhánh chỉ scope quyền của nhân viên; class pass của member vẫn
+dùng xuyên chi nhánh. API trả business code, không trả PK.
+
+## Admin web
+
+Admin web hiển thị lịch tuần Thứ Hai-Chủ Nhật theo `Asia/Ho_Chi_Minh`, dùng cùng
+một dialog đặt lớp khi đi từ hồ sơ member hoặc từ roster session. Class pass không
+khớp loại lớp vẫn được hiển thị nhưng bị vô hiệu hóa kèm lý do; nhân viên phải chọn
+rõ pass hoặc lượt trial, hệ thống không tự chọn ngầm.
+
+Filter loại lớp và trạng thái chạy ở server. Filter instructor hiện chạy trên tối
+đa 100 session đã tải của tuần vì API search chưa nhận instructor; đây là giới hạn
+đã biết, cần chuyển về server nếu số session mỗi tuần vượt ngưỡng này.
+
+Sau lỗi race `409`, UI tải lại session, roster và entitlement rồi kết luận từ dữ
+liệu mới; không phân loại lỗi bằng cách parse message. Dự báo hoàn lượt theo mốc
+10 giờ chỉ là gợi ý, trường `entitlementRestored` từ backend mới là kết quả chính
+thức.
+
+TODO: chưa có workflow sửa một lần điểm danh nhầm. UI phải nói rõ thao tác điểm
+danh không tự hoàn tác được; không dựng nút hoàn tác giả khi backend chưa có
+transition và audit tương ứng.
 
 ## Ghi chú kỹ thuật
 
@@ -122,6 +150,11 @@ TODO (module branch): nếu capacity phòng bị giảm xuống dưới sức ch
 Migration tạo `ABORTED` phải drop và dựng lại hai GiST exclusion constraint.
 Thao tác này lấy khóa `ACCESS EXCLUSIVE`; khi bảng lớn phải lên lịch triển khai vì
 ghi class session bị chặn trong lúc PostgreSQL dựng lại index.
+
+Các session đã `COMPLETED` trước khi có cascade có thể còn booking kẹt ở
+`CHECKED_IN`. Vận hành gọi lại action `complete` cho session đó; action replay chỉ
+chuyển các booking `CHECKED_IN` còn tồn đọng, không phát lại event hoàn tất session
+và không đụng booking `CONFIRMED`/`WAITING_CUSTOMER_CONFIRMATION`.
 
 ## Race Conditions
 - Slot cuối bị hai member đặt.
