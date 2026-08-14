@@ -72,27 +72,31 @@ Dùng idempotency key cho:
 - 500: lỗi server bất ngờ.
 
 ## Ví dụ Endpoint
+Các ví dụ dưới đây dùng namespace bảo mật thật và business code. Không đưa primary key
+số nội bộ lên URL. Danh mục đầy đủ và ý nghĩa nghiệp vụ của mọi endpoint nằm tại
+[`../api/README.md`](../api/README.md).
+
 Member:
-- `POST /members`
-- `GET /members/{id}`
-- `PATCH /members/{id}`
+- `POST /api/v1/admin/members`
+- `GET /api/v1/admin/members/{code}`
+- `PATCH /api/v1/admin/members/{code}`
 
 KYC:
-- `POST /members/{id}/kyc-requests`
-- `POST /kyc-requests/{id}/approve`
-- `POST /kyc-requests/{id}/reject`
+- `POST /api/v1/admin/members/{memberCode}/kyc-requests`
+- `POST /api/v1/admin/kyc-requests/{requestCode}/approve`
+- `POST /api/v1/admin/kyc-requests/{requestCode}/reject`
 
 Booking:
-- `POST /bookings`
-- `POST /bookings/{id}/cancel`
-- `POST /bookings/{id}/check-in`
-- `POST /bookings/{id}/complete`
+- `POST /api/v1/admin/group-classes/sessions/{sessionCode}/bookings`
+- `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-member-request`
+- `POST /api/v1/admin/group-classes/bookings/{bookingCode}/attendance`
+- `POST /api/v1/admin/group-classes/sessions/{sessionCode}/complete`
 
 Check-in:
-- `POST /checkins/qr-tokens`
-- `POST /checkins/scan`
+- `POST /api/v1/checkins/qr-tokens`
+- `POST /api/v1/checkins/scan`
 
 Payment:
-- `POST /orders`
-- `POST /payments`
-- `POST /payments/callback/{provider}`
+- `POST /api/v1/admin/orders/package-purchase`
+- `POST /api/v1/admin/orders/{orderCode}/payments/counter`
+- `POST /api/v1/payments/callback/{provider}`

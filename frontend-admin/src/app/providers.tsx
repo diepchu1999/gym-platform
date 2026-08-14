@@ -4,6 +4,7 @@ import { AuthProvider } from "react-oidc-context";
 import type { PropsWithChildren } from "react";
 import { ApiError } from "../shared/api/client";
 import { returnUrlStorageKey, userManager } from "../shared/auth/oidc";
+import { router } from "./router";
 import { FeedbackProvider } from "../shared/feedback/FeedbackProvider";
 import { appTheme } from "./theme";
 
@@ -19,9 +20,13 @@ export const queryClient = new QueryClient({
 });
 
 function onSigninCallback() {
-  const returnUrl = sessionStorage.getItem(returnUrlStorageKey) ?? "/members";
+  const stored = sessionStorage.getItem(returnUrlStorageKey);
   sessionStorage.removeItem(returnUrlStorageKey);
-  window.history.replaceState({}, document.title, returnUrl);
+  // Never bounce back to the callback route itself, and never land on a path the router
+  // cannot match. window.history.replaceState would change the address bar without telling
+  // React Router, leaving the previous (unmatched) route on screen — use the router instead.
+  const returnUrl = !stored || stored.startsWith("/auth/callback") ? "/members" : stored;
+  void router.navigate(returnUrl, { replace: true });
 }
 
 export function AppProviders({ children }: PropsWithChildren) {

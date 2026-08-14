@@ -1,10 +1,22 @@
 import { Alert, Box, Button, CircularProgress, Typography } from "@mui/material";
 import { useEffect, useRef } from "react";
-import type { PropsWithChildren } from "react";
+import { Outlet } from "react-router";
 import { useAuth } from "react-oidc-context";
 import { returnUrlStorageKey } from "./oidc";
 
-export function AuthGate({ children }: PropsWithChildren) {
+/** Centered spinner shared by the gate and the OIDC callback route. */
+export function AuthPending({ label }: { label: string }) {
+  return (
+    <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
+      <Box sx={{ textAlign: "center" }}>
+        <CircularProgress size={34} />
+        <Typography color="text.secondary" sx={{ mt: 2 }}>{label}</Typography>
+      </Box>
+    </Box>
+  );
+}
+
+export function AuthGate() {
   const auth = useAuth();
   const redirectStarted = useRef(false);
 
@@ -28,15 +40,8 @@ export function AuthGate({ children }: PropsWithChildren) {
   }
 
   if (auth.isLoading || !auth.isAuthenticated) {
-    return (
-      <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center" }}>
-        <Box sx={{ textAlign: "center" }}>
-          <CircularProgress size={34} />
-          <Typography color="text.secondary" sx={{ mt: 2 }}>Đang chuyển tới trang đăng nhập...</Typography>
-        </Box>
-      </Box>
-    );
+    return <AuthPending label="Đang chuyển tới trang đăng nhập..." />;
   }
 
-  return children;
+  return <Outlet />;
 }

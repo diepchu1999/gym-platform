@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router";
-import { AuthGate } from "../shared/auth/AuthGate";
+import { AuthGate, AuthPending } from "../shared/auth/AuthGate";
 import { BranchProvider } from "../shared/branch/BranchProvider";
 import { AppShell } from "../shared/layout/AppShell";
 
@@ -18,6 +18,11 @@ export const router = createBrowserRouter([
   {
     element: <AuthGate />,
     children: [{
+      // Keycloak redirects here with ?code&state. Without a matching route React Router
+      // renders its 404 before react-oidc-context finishes processing the callback.
+      path: "/auth/callback",
+      element: <AuthPending label="Đang hoàn tất đăng nhập..." />
+    }, {
       element: <BranchProvider><AppShell /></BranchProvider>,
       children: [
         { index: true, element: <Navigate to="/members" replace /> },
