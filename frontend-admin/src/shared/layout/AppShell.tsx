@@ -1,6 +1,7 @@
 import BadgeOutlinedIcon from "@mui/icons-material/BadgeOutlined";
 import CreditCardOutlinedIcon from "@mui/icons-material/CreditCardOutlined";
 import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import {
@@ -36,6 +37,7 @@ export function AppShell() {
   const navItems = [
     { label: "Hội viên", to: `/members${suffix}`, icon: <BadgeOutlinedIcon />, show: true },
     { label: "Check-in QR", to: `/checkin${suffix}`, icon: <QrCodeScannerIcon />, show: hasPermission("CHECKIN_SUPPORT") },
+    { label: "Lớp nhóm", to: `/group-classes${suffix}`, icon: <CalendarMonthOutlinedIcon />, show: hasPermission("CLASS_VIEW") },
     { label: "Giao dịch tại quầy", to: `/members${suffix}`, icon: <CreditCardOutlinedIcon />, show: hasPermission("PACKAGE_SELL") }
   ];
 

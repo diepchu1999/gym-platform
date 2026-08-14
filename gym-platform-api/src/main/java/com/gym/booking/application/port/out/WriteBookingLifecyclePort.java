@@ -20,6 +20,12 @@ public interface WriteBookingLifecyclePort {
 
     Optional<TransitionedBooking> markCompleted(String code);
 
+    int completeCheckedInBatch(
+            List<String> bookingCodes,
+            BookingType bookingType,
+            long staffActorId
+    );
+
     Optional<TransitionedBooking> markWaitingForCustomer(
             String code,
             OffsetDateTime deadline

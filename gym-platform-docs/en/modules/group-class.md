@@ -43,7 +43,10 @@ Manage group class add-on packages, class sessions, booking, attendance, and cap
    inserts `class_booking`.
 6. Member attends and checks in.
 7. Instructor/receptionist confirms attendance.
-8. Booking completes.
+8. When the session is completed, the system batch-transitions
+   `CHECKED_IN -> COMPLETED` bookings and records `booking_event` rows in the same
+   transaction. `CONFIRMED`/`WAITING_CUSTOMER_CONFIRMATION` bookings stay unchanged
+   for the BR-021/022 scheduler instead of being forced to no-show early.
 
 ### Incident after the class has started
 
@@ -130,12 +133,38 @@ Class Booking Detail:
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-member-request`
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/cancel-by-gym`
 - `POST /api/v1/admin/group-classes/bookings/{bookingCode}/attendance`
+- `GET /api/v1/admin/members/{memberCode}/entitlements/group-class?branchCode=...`
 
 Generic booking write actions reject `GROUP_CLASS`; the group-class module calls
 narrow `booking.api` ports so booking and entitlement records stay in one transaction.
 The grouped manager queue is exposed at
 `/api/v1/admin/class-session-interruptions`, with
 `/{incidentCode}/approve|reject` actions.
+
+The staff entitlement endpoint requires `BOOKING_MANAGE` at the supplied
+`branchCode`. The branch scopes staff authorization only; member class passes
+remain cross-branch. The API returns business codes and never database PKs.
+
+## Admin Web
+
+The admin web presents a Monday-Sunday week in `Asia/Ho_Chi_Minh` and reuses one
+booking dialog from either a member profile or a session roster. Passes for a
+different class type remain visible but disabled with a reason; staff must
+explicitly select a pass or trial entitlement.
+
+Class type and status filters run on the server. Instructor filtering currently
+runs over the at-most 100 weekly sessions already loaded because the search API
+has no instructor parameter. This is a known limitation and must move server-side
+if weekly volume exceeds that bound.
+
+After a race-related `409`, the UI refetches session, roster and entitlement data
+and infers the outcome from refreshed state; it never classifies the conflict by
+parsing a message. The 10-hour restoration forecast is advisory; backend
+`entitlementRestored` is authoritative.
+
+TODO: there is no attendance-correction workflow yet. The UI explicitly says an
+attendance action cannot be undone automatically; it must not provide a fake undo
+button without a backend transition and audit trail.
 
 ## Technical Notes
 
@@ -150,6 +179,11 @@ existing scheduled classes, those classes are not automatically invalidated.
 The migration introducing `ABORTED` drops and rebuilds both GiST exclusion
 constraints. This takes an `ACCESS EXCLUSIVE` lock; schedule deployment once the
 table is large because class-session writes are blocked during index rebuild.
+
+Sessions completed before the cascade existed may still have bookings stuck in
+`CHECKED_IN`. Operations can replay the session `complete` action; replay only
+transitions stale `CHECKED_IN` bookings, emits no second session-completed event,
+and leaves `CONFIRMED`/`WAITING_CUSTOMER_CONFIRMATION` bookings untouched.
 
 ## Race Conditions
 

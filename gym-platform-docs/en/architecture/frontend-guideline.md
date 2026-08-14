@@ -84,6 +84,13 @@ backend resolves the token. Expired/used QR tokens may still identify the member
 when the nonce can be resolved; unknown nonces return `null` identity. CCCD images
 and KYC object keys are never returned.
 
+The group-class slice adds this loop: contract-free class-pass sale -> weekly
+schedule -> booking -> roster -> attendance -> cancellation/restoration. Desktop
+uses seven day columns; tablet uses a day segmented control over the same data and
+components. Playwright coverage for PKCE, logout and the front-desk smoke loop
+remains the explicit debt recorded in `admin-web-development.md`; P14 does not
+silently treat it as complete.
+
 ## UI/UX Baseline
 Admin screens should prioritize operational speed:
 - Search member by phone/CCCD/member code.

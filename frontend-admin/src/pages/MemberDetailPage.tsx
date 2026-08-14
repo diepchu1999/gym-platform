@@ -1,6 +1,7 @@
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
+import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
 import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
 import {
   Box,
@@ -35,6 +36,7 @@ import { listMemberKyc, reviewKyc, submitKyc } from "../features/kyc/api";
 import type { KycRequest } from "../features/kyc/api";
 import { useBranch } from "../shared/branch/BranchProvider";
 import { useFeedback } from "../shared/feedback/FeedbackProvider";
+import { ClassBookingDialog } from "../features/groupclass/ClassBookingDialog";
 
 const editSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -71,6 +73,7 @@ export function MemberDetailPage() {
   const [kycOpen, setKycOpen] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<{ request: KycRequest; action: "reject" | "request-resubmit" } | null>(null);
   const [reviewReason, setReviewReason] = useState("");
+  const [classBookingOpen, setClassBookingOpen] = useState(false);
 
   const member = useQuery({ queryKey: ["member", code], queryFn: () => getMember(code), enabled: Boolean(code) });
   const kyc = useQuery({ queryKey: ["member-kyc", code], queryFn: () => listMemberKyc(code), enabled: Boolean(code) });
@@ -163,6 +166,16 @@ export function MemberDetailPage() {
             Bán gói
           </Button>
         )}
+        {hasPermission("PACKAGE_SELL") && selectedBranch && (
+          <Button variant="outlined" onClick={() => navigate(`/members/${encodeURIComponent(code)}/class-pass-sale?branch=${encodeURIComponent(selectedBranch.code)}`)}>
+            Bán lượt lớp
+          </Button>
+        )}
+        {hasPermission("BOOKING_MANAGE") && selectedBranch && (
+          <Button startIcon={<EventAvailableOutlinedIcon />} variant="outlined" onClick={() => setClassBookingOpen(true)}>
+            Đặt lớp
+          </Button>
+        )}
       </Stack>
 
       <Divider />
@@ -245,6 +258,7 @@ export function MemberDetailPage() {
         <DialogContent><TextField autoFocus fullWidth multiline minRows={3} label="Lý do" value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} sx={{ mt: 1 }} /></DialogContent>
         <DialogActions><Button onClick={() => setReviewTarget(null)}>Huỷ</Button><Button variant="contained" color={reviewTarget?.action === "reject" ? "error" : "warning"} disabled={!reviewReason.trim() || reviewMutation.isPending} onClick={() => reviewTarget && reviewMutation.mutate({ requestCode: reviewTarget.request.requestCode, action: reviewTarget.action, reason: reviewReason })}>Xác nhận</Button></DialogActions>
       </Dialog>
+      <ClassBookingDialog open={classBookingOpen} onClose={() => setClassBookingOpen(false)} presetMemberCode={code} />
     </Box>
   );
 }
