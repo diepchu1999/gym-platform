@@ -13,6 +13,15 @@ Khi một quyết định kỹ thuật thay đổi:
 
 Không để quyết định quan trọng chỉ nằm trong chat.
 
+## Kỷ luật tài liệu API
+Mọi epic thêm, sửa hoặc xóa endpoint production phải cập nhật đúng file trong
+[`../api/`](../api/README.md) trong cùng thay đổi. Mỗi endpoint chỉ được ghi một lần,
+theo khóa `HTTP method + path`.
+
+`ApiBusinessCatalogCoverageTests` là lưới an toàn để phát hiện endpoint thiếu hoặc
+tài liệu đã cũ. Test xanh chỉ chứng minh độ phủ method/path; nó không thay thế việc
+review ý nghĩa nghiệp vụ, permission, branch scope, BR và điều kiện từ chối.
+
 ## Trước khi code
 Claude Code hoặc bất kỳ dev nào nên:
 1. Đọc `CLAUDE.md`.
@@ -65,3 +74,4 @@ Một task hoàn thành khi:
 - Đã cân nhắc race condition.
 - Đã thêm test hoặc hoãn lại có lý do rõ ràng.
 - Đã cập nhật doc nếu hành vi hoặc quyết định kỹ thuật thay đổi.
+- Mọi endpoint thêm/sửa/xóa đã được cập nhật trong danh mục API nghiệp vụ.
